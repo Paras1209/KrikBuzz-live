@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { CheckCircle2, Lock } from 'lucide-react';
-import { BUCKETS } from '../shared/constants';
+import { BUCKETS, POINTS_ADJACENT, POINTS_EXACT } from '../shared/constants';
 import type { Bucket, PredictionTarget, PredictionView, User } from '../shared/types';
 import { ApiClientError, api } from '../lib/api';
 import { Link } from '../lib/router';
@@ -87,7 +87,7 @@ export function PredictionPanel({
           <div>
             <h2 className="text-sm font-semibold text-slate-900">Next over prediction</h2>
             <p className="mt-1 text-xs text-slate-500">
-              Innings {target.innings} · Over {target.over + 1} (index {target.over}) · 10 pts exact, 3 pts adjacent
+              Innings {target.innings} · Over {target.over + 1} (index {target.over}) · {POINTS_EXACT} pts exact, {POINTS_ADJACENT} pts adjacent
             </p>
           </div>
           {currentPick ? (
@@ -197,9 +197,9 @@ export function PredictionPanel({
                   <span
                     className={`font-[family-name:var(--font-mono)] text-xs font-semibold tabular-nums whitespace-nowrap shrink-0 ${
                       p.status === 'scored'
-                        ? p.points === 10
+                        ? p.points === POINTS_EXACT
                           ? 'text-emerald-700'
-                          : p.points === 3
+                          : p.points === POINTS_ADJACENT
                             ? 'text-amber-700'
                             : 'text-slate-500'
                         : 'text-slate-400'

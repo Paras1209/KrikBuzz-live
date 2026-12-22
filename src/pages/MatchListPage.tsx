@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
+import { SIM_DEFAULT_INTERVAL_MS } from '../shared/constants';
 import type { MatchSummary } from '../shared/types';
 import { api } from '../lib/api';
 import { Link } from '../lib/router';
@@ -153,7 +154,8 @@ export function MatchListPage() {
                   </ul>
                 </div>
                 <p className="mt-6 text-xs text-slate-500">
-                  Demo match loops continuously with a new delivery every 2 seconds.
+                  Demo match loops continuously with a new delivery every{' '}
+                  {Number((SIM_DEFAULT_INTERVAL_MS / 1000).toFixed(1))} seconds.
                 </p>
               </aside>
             </div>

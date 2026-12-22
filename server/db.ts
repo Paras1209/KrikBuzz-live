@@ -2,6 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import crypto from 'node:crypto';
 import {
   DEMO_MATCH_ID,
+  MAX_OVERS_PER_INNINGS,
   TEAM_A_NAME,
   TEAM_B_NAME,
 } from '../src/shared/constants';
@@ -57,7 +58,7 @@ export function initDatabase(config: ServerConfig): DbContext {
       title             TEXT NOT NULL,
       team_a            TEXT NOT NULL,
       team_b            TEXT NOT NULL,
-      overs_per_innings INTEGER NOT NULL CHECK (overs_per_innings BETWEEN 1 AND 20),
+      overs_per_innings INTEGER NOT NULL CHECK (overs_per_innings BETWEEN 1 AND ${MAX_OVERS_PER_INNINGS}),
       cycle             INTEGER NOT NULL DEFAULT 1,
       last_seq          INTEGER NOT NULL DEFAULT 0,
       sim_state         TEXT NOT NULL DEFAULT '{"strikerIdx":0,"nonStrikerIdx":1,"nextBatterIdx":2}',
@@ -70,7 +71,7 @@ export function initDatabase(config: ServerConfig): DbContext {
       cycle               INTEGER NOT NULL,
       innings             INTEGER NOT NULL CHECK (innings IN (1, 2)),
       over_num            INTEGER NOT NULL CHECK (over_num >= 0),
-      ball_in_over        INTEGER NOT NULL CHECK (ball_in_over BETWEEN 0 AND 6),
+      ball_in_over        INTEGER NOT NULL CHECK (ball_in_over >= 0),
       legal               INTEGER NOT NULL CHECK (legal IN (0, 1)),
       batter              TEXT NOT NULL,
       bowler              TEXT NOT NULL,
@@ -133,6 +134,93 @@ export function initDatabase(config: ServerConfig): DbContext {
       UNIQUE (match_id, cycle, innings)
     );
   `);
+
+  // Migrate existing SQLite tables created with older hardcoded CHECK bounds (ballsPerOver=6, overs=20).
+  const matchesTableSql = (
+    db
+      .prepare(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'matches'`)
+      .get() as { sql: string } | undefined
+  )?.sql;
+  if (matchesTableSql && /BETWEEN\s+1\s+AND\s+20/i.test(matchesTableSql)) {
+    db.exec('PRAGMA foreign_keys = OFF;');
+    db.exec('BEGIN IMMEDIATE;');
+    try {
+      db.exec(`
+        CREATE TABLE matches_migrated (
+          id                TEXT PRIMARY KEY,
+          title             TEXT NOT NULL,
+          team_a            TEXT NOT NULL,
+          team_b            TEXT NOT NULL,
+          overs_per_innings INTEGER NOT NULL CHECK (overs_per_innings BETWEEN 1 AND ${MAX_OVERS_PER_INNINGS}),
+          cycle             INTEGER NOT NULL DEFAULT 1,
+          last_seq          INTEGER NOT NULL DEFAULT 0,
+          sim_state         TEXT NOT NULL DEFAULT '{"strikerIdx":0,"nonStrikerIdx":1,"nextBatterIdx":2}',
+          created_at        TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+        );
+        INSERT INTO matches_migrated SELECT * FROM matches;
+        DROP TABLE matches;
+        ALTER TABLE matches_migrated RENAME TO matches;
+      `);
+      db.exec('COMMIT;');
+    } catch (err) {
+      db.exec('ROLLBACK;');
+      throw err;
+    } finally {
+      db.exec('PRAGMA foreign_keys = ON;');
+    }
+  }
+
+  const ballsTableSql = (
+    db
+      .prepare(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'balls'`)
+      .get() as { sql: string } | undefined
+  )?.sql;
+  if (ballsTableSql && /ball_in_over[\s\S]*BETWEEN\s+0\s+AND\s+6/i.test(ballsTableSql)) {
+    db.exec('PRAGMA foreign_keys = OFF;');
+    db.exec('BEGIN IMMEDIATE;');
+    try {
+      db.exec(`
+        CREATE TABLE balls_migrated (
+          match_id            TEXT NOT NULL REFERENCES matches(id),
+          seq                 INTEGER NOT NULL,
+          cycle               INTEGER NOT NULL,
+          innings             INTEGER NOT NULL CHECK (innings IN (1, 2)),
+          over_num            INTEGER NOT NULL CHECK (over_num >= 0),
+          ball_in_over        INTEGER NOT NULL CHECK (ball_in_over >= 0),
+          legal               INTEGER NOT NULL CHECK (legal IN (0, 1)),
+          batter              TEXT NOT NULL,
+          bowler              TEXT NOT NULL,
+          runs_bat            INTEGER NOT NULL CHECK (runs_bat BETWEEN 0 AND 6),
+          extra_type          TEXT CHECK (extra_type IN ('wide', 'no_ball', 'bye', 'leg_bye')),
+          extra_runs          INTEGER NOT NULL DEFAULT 0 CHECK (extra_runs >= 0),
+          wicket_kind         TEXT CHECK (wicket_kind IN ('bowled', 'caught', 'lbw', 'run_out', 'stumped')),
+          player_out          TEXT,
+          total_runs          INTEGER NOT NULL,
+          innings_runs        INTEGER NOT NULL,
+          innings_wickets     INTEGER NOT NULL,
+          innings_legal_balls INTEGER NOT NULL,
+          innings_complete    INTEGER NOT NULL DEFAULT 0 CHECK (innings_complete IN (0, 1)),
+          match_complete      INTEGER NOT NULL DEFAULT 0 CHECK (match_complete IN (0, 1)),
+          target              INTEGER,
+          commentary          TEXT,
+          commentary_source   TEXT CHECK (commentary_source IN ('llm', 'template')),
+          ts                  INTEGER NOT NULL,
+          created_at          TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+          PRIMARY KEY (match_id, seq)
+        );
+        INSERT INTO balls_migrated SELECT * FROM balls;
+        DROP TABLE balls;
+        ALTER TABLE balls_migrated RENAME TO balls;
+        CREATE INDEX IF NOT EXISTS balls_over_idx ON balls (match_id, cycle, innings, over_num);
+      `);
+      db.exec('COMMIT;');
+    } catch (err) {
+      db.exec('ROLLBACK;');
+      throw err;
+    } finally {
+      db.exec('PRAGMA foreign_keys = ON;');
+    }
+  }
 
   // Idempotent seed for demo match (A-16).
   const initialSimState = JSON.stringify({

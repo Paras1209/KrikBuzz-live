@@ -372,7 +372,7 @@ export class BallService {
         .prepare(`UPDATE matches SET last_seq = ?, cycle = ?, sim_state = ? WHERE id = ?`)
         .run(seq, cycle, creaseJson, matchId);
 
-      // Score predictions if this delivery finished the over (6th legal ball) or the innings.
+      // Score predictions if this delivery finished the over (final legal ball) or the innings.
       let overScored: AppendBallResult['overScored'] = null;
       const overFinished = legalInCurrentOver === OVER_LEGAL_BALLS || nextState.inningsComplete;
       if (overFinished) {

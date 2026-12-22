@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { OVER_LEGAL_BALLS } from '../../src/shared/constants';
 import { formatOvers, verifyNumbers } from '../../src/shared/domain';
 import type { InningsSummary } from '../../src/shared/types';
 import type { DbContext } from '../db';
@@ -119,8 +120,8 @@ export class SummaryService {
           innings,
           finalRow.innings_runs,
           finalRow.innings_wickets,
-          Math.floor(finalRow.innings_legal_balls / 6),
-          finalRow.innings_legal_balls % 6,
+          Math.floor(finalRow.innings_legal_balls / OVER_LEGAL_BALLS),
+          finalRow.innings_legal_balls % OVER_LEGAL_BALLS,
           fours,
           sixes,
           extrasRow.extras,

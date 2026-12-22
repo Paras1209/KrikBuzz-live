@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { Wifi, WifiOff } from 'lucide-react';
 import type { Ball, MatchSummary, Scoreboard as ScoreboardData } from '../shared/types';
 import type { ConnectionStatus } from '../lib/useMatchSocket';
@@ -43,6 +44,14 @@ export function Scoreboard({
           b.over === latestBall.over
       )
     : [];
+
+  const overStripRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const el = overStripRef.current;
+    if (el) {
+      el.scrollLeft = el.scrollWidth;
+    }
+  }, [latestBall?.seq]);
 
   const runsNeeded =
     scoreboard && scoreboard.innings === 2 && scoreboard.target !== null
@@ -148,22 +157,28 @@ export function Scoreboard({
       </div>
 
       {/* This over timeline strip */}
-      <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-slate-800/90 pt-4">
-        <span className="mr-1 text-xs font-medium text-slate-400 tabular-nums">
+      <div className="mt-5 flex items-center gap-2 border-t border-slate-800/90 pt-4">
+        <span className="mr-1 shrink-0 whitespace-nowrap text-xs font-medium text-slate-400 tabular-nums">
           Over {latestBall ? latestBall.over + 1 : 1}
         </span>
         {currentOverBalls.length === 0 ? (
           <span className="text-xs text-slate-500">Waiting for first delivery</span>
         ) : (
-          currentOverBalls.map((b) => (
-            <span
-              key={b.seq}
-              title={`Ball ${b.ballLabel}: ${b.totalRuns} run${b.totalRuns === 1 ? '' : 's'}`}
-              className={`inline-flex h-8 min-w-[32px] items-center justify-center rounded-md px-1.5 font-[family-name:var(--font-mono)] text-xs font-medium tabular-nums ${ballChipTone(b)}`}
-            >
-              {ballChipText(b)}
-            </span>
-          ))
+          <div
+            ref={overStripRef}
+            aria-label="Current over deliveries"
+            className="flex min-w-0 flex-1 flex-nowrap items-center gap-2 overflow-x-auto pb-1 -mb-1 [scrollbar-width:thin] [scrollbar-color:#334155_transparent]"
+          >
+            {currentOverBalls.map((b) => (
+              <span
+                key={b.seq}
+                title={`Ball ${b.ballLabel}: ${b.totalRuns} run${b.totalRuns === 1 ? '' : 's'}`}
+                className={`inline-flex h-8 min-w-[32px] shrink-0 items-center justify-center rounded-md px-1.5 font-[family-name:var(--font-mono)] text-xs font-medium whitespace-nowrap tabular-nums ${ballChipTone(b)}`}
+              >
+                {ballChipText(b)}
+              </span>
+            ))}
+          </div>
         )}
       </div>
     </section>

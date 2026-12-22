@@ -2,9 +2,11 @@ import crypto from 'node:crypto';
 import {
   ASK_TIMEOUT_MS,
   COMMENTARY_TIMEOUT_MS,
+  MAX_OVERS_PER_INNINGS,
   MODERATION_TIMEOUT_MS,
   SIM_DEFAULT_INTERVAL_MS,
   SIM_DEFAULT_OVERS,
+  SIM_ENABLED_DEFAULT,
   SIM_MAX_INTERVAL_MS,
   SIM_MIN_INTERVAL_MS,
 } from '../src/shared/constants';
@@ -69,7 +71,7 @@ export function loadConfig(): ServerConfig {
     process.env.SIM_OVERS_PER_INNINGS,
     SIM_DEFAULT_OVERS,
     1,
-    20
+    MAX_OVERS_PER_INNINGS
   );
 
   const corsRaw = process.env.CORS_ORIGINS ?? '';
@@ -115,7 +117,10 @@ export function loadConfig(): ServerConfig {
       1000,
       20_000
     ),
-    simEnabled: (process.env.SIM_ENABLED ?? 'true').toLowerCase() !== 'false',
+    simEnabled:
+      process.env.SIM_ENABLED === undefined || process.env.SIM_ENABLED.trim() === ''
+        ? SIM_ENABLED_DEFAULT
+        : process.env.SIM_ENABLED.toLowerCase() !== 'false',
     simBallIntervalMs,
     simOversPerInnings,
     simSeed: process.env.SIM_SEED?.trim() || null,

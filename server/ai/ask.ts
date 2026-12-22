@@ -1,5 +1,6 @@
 import {
   ASK_RATE_LIMIT,
+  OVER_LEGAL_BALLS,
   REFUSAL_MESSAGE,
   TEAM_A_PLAYERS,
   TEAM_B_PLAYERS,
@@ -251,8 +252,8 @@ Valid players in this match: ${ALL_PLAYERS.join(', ')}.`,
           last.innings,
           last.innings_runs,
           last.innings_wickets,
-          Math.floor(last.innings_legal_balls / 6),
-          last.innings_legal_balls % 6,
+          Math.floor(last.innings_legal_balls / OVER_LEGAL_BALLS),
+          last.innings_legal_balls % OVER_LEGAL_BALLS,
         ]);
         if (last.target !== null) allowed.add(last.target);
         return {
@@ -276,7 +277,9 @@ Valid players in this match: ${ALL_PLAYERS.join(', ')}.`,
             allowedNumbers: new Set([0]),
           };
         }
-        const rr = Math.round((last.innings_runs / (last.innings_legal_balls / 6)) * 100) / 100;
+        const rr =
+          Math.round((last.innings_runs / (last.innings_legal_balls / OVER_LEGAL_BALLS)) * 100) /
+          100;
         const overs = formatOvers(last.innings_legal_balls);
         return {
           template: `The current run rate in innings ${last.innings} is ${rr.toFixed(2)} across ${overs} overs.`,
@@ -284,8 +287,8 @@ Valid players in this match: ${ALL_PLAYERS.join(', ')}.`,
           allowedNumbers: new Set([
             last.innings,
             rr,
-            Math.floor(last.innings_legal_balls / 6),
-            last.innings_legal_balls % 6,
+            Math.floor(last.innings_legal_balls / OVER_LEGAL_BALLS),
+            last.innings_legal_balls % OVER_LEGAL_BALLS,
           ]),
         };
       }

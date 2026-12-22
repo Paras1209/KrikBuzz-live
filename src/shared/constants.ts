@@ -1,34 +1,34 @@
-export const OVER_LEGAL_BALLS = 6;
-export const WICKETS_PER_INNINGS = 10;
-export const INNINGS_PER_MATCH = 2;
+import { MATCH_CONFIG } from './matchConfig';
 
-export const BUCKETS = ['0-5', '6-10', '11+'] as const;
+export { MATCH_CONFIG };
 
-export const POINTS_EXACT = 10;
-export const POINTS_ADJACENT = 3;
+// Re-exported from MATCH_CONFIG so all modules share one source of truth.
+export const OVER_LEGAL_BALLS: number = MATCH_CONFIG.ballsPerOver;
+export const WICKETS_PER_INNINGS: number = MATCH_CONFIG.wicketsPerInnings;
+export const INNINGS_PER_MATCH: number = MATCH_CONFIG.inningsPerMatch;
+export const MAX_OVERS_PER_INNINGS: number = MATCH_CONFIG.maxOversPerInnings;
 
-export const CHAT_MAX_LEN = 280;
-export const CHAT_RATE_LIMIT = {
-  limit: 5,
-  windowMs: 10_000,
-} as const;
+export const BUCKETS = MATCH_CONFIG.predictionBuckets;
 
-export const ASK_MAX_LEN = 300;
-export const ASK_RATE_LIMIT = {
-  limit: 10,
-  windowMs: 60_000,
-} as const;
+export const POINTS_EXACT: number = MATCH_CONFIG.pointsExact;
+export const POINTS_ADJACENT: number = MATCH_CONFIG.pointsAdjacent;
 
-export const AUTH_RATE_LIMIT = {
-  limit: 10,
-  windowMs: 60_000,
-} as const;
+export const CHAT_MAX_LEN: number = MATCH_CONFIG.chatMaxLen;
+export const CHAT_RATE_LIMIT = MATCH_CONFIG.chatRateLimit;
+
+export const ASK_MAX_LEN: number = MATCH_CONFIG.askMaxLen;
+export const ASK_RATE_LIMIT = MATCH_CONFIG.askRateLimit;
+
+export const AUTH_RATE_LIMIT = MATCH_CONFIG.authRateLimit;
 
 export const FANOUT_DEADLINE_MS = 1000;
-export const SIM_MAX_INTERVAL_MS = 3000;
-export const SIM_MIN_INTERVAL_MS = 200;
-export const SIM_DEFAULT_INTERVAL_MS = 2000;
-export const SIM_DEFAULT_OVERS = 5;
+export const SIM_ENABLED_DEFAULT: boolean = MATCH_CONFIG.simEnabled;
+export const SIM_MAX_INTERVAL_MS: number = MATCH_CONFIG.maxBallIntervalMs;
+export const SIM_MIN_INTERVAL_MS: number = MATCH_CONFIG.minBallIntervalMs;
+export const SIM_DEFAULT_INTERVAL_MS: number = MATCH_CONFIG.ballIntervalMs;
+export const SIM_DEFAULT_OVERS: number = MATCH_CONFIG.oversPerInnings;
+export const SIM_WARM_START_BALLS: number = MATCH_CONFIG.warmStartBalls;
+export const BOWLERS_PER_TEAM: number = MATCH_CONFIG.bowlersPerTeam;
 
 export const BALLS_PAGE_DEFAULT = 1000;
 export const BALLS_PAGE_MAX = 5000;
@@ -50,39 +50,13 @@ export const COMMENTARY_TIMEOUT_MS = 4000;
 export const MODERATION_TIMEOUT_MS = 2000;
 export const ASK_TIMEOUT_MS = 8000;
 
-export const DEMO_MATCH_ID = 'demo';
+export const DEMO_MATCH_ID: string = MATCH_CONFIG.demoMatchId;
 
-export const TEAM_A_NAME = 'Saffron XI';
-export const TEAM_B_NAME = 'Indigo XI';
+export const TEAM_A_NAME: string = MATCH_CONFIG.teamAName;
+export const TEAM_B_NAME: string = MATCH_CONFIG.teamBName;
 
-// Fictional lineups (A-16). Last 5 players bowl, rotated by over % 5.
-export const TEAM_A_PLAYERS = [
-  'Aarav Mehta',
-  'Kavya Rao',
-  'Rohan Nair',
-  'Priya Deshmukh',
-  'Vikram Shetty',
-  'Neha Kulkarni',
-  'Siddharth Iyer',
-  'Ananya Verma',
-  'Karan Malhotra',
-  'Devika Joshi',
-  'Arjun Pillai',
-] as const;
-
-export const TEAM_B_PLAYERS = [
-  'Diya Kapoor',
-  'Ishaan Chatterjee',
-  'Meera Krishnan',
-  'Kabir Bhatia',
-  'Tanvi Menon',
-  'Rahul Subramanian',
-  'Zoya Siddiqui',
-  'Nikhil Ghosh',
-  'Aditi Saxena',
-  'Varun Kulkarni',
-  'Shreya Bansal',
-] as const;
+export const TEAM_A_PLAYERS = MATCH_CONFIG.teamAPlayers;
+export const TEAM_B_PLAYERS = MATCH_CONFIG.teamBPlayers;
 
 export const REFUSAL_MESSAGE =
   "I can only answer from this match's recorded data, and I can't answer that.";

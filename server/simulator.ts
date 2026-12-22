@@ -1,6 +1,8 @@
 import {
+  BOWLERS_PER_TEAM,
   DEMO_MATCH_ID,
   OVER_LEGAL_BALLS,
+  SIM_WARM_START_BALLS,
   TEAM_A_PLAYERS,
   TEAM_B_PLAYERS,
 } from '../src/shared/constants';
@@ -53,8 +55,9 @@ export function generateDelivery(
   let nextBatterIdx = params.crease.nextBatterIdx;
 
   const batter = battingTeam[strikerIdx];
-  // Last 5 players bowl, rotated by over % 5 (A-16).
-  const bowlerIdx = bowlingTeam.length - 5 + (params.over % 5);
+  // Last N players bowl, rotated by over % N.
+  const bowlerPool = Math.max(1, Math.min(BOWLERS_PER_TEAM, bowlingTeam.length));
+  const bowlerIdx = bowlingTeam.length - bowlerPool + (params.over % bowlerPool);
   const bowler = bowlingTeam[bowlerIdx];
 
   const roll = rng();
@@ -213,7 +216,7 @@ export class MatchSimulator {
   async ensureWarmStart(): Promise<void> {
     const match = this.ballService.getMatchRow(DEMO_MATCH_ID);
     if (!match || match.last_seq > 0) return;
-    await this.emitBalls(DEMO_MATCH_ID, 4);
+    await this.emitBalls(DEMO_MATCH_ID, SIM_WARM_START_BALLS);
   }
 
   start(): void {

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { OVER_LEGAL_BALLS, SIM_DEFAULT_OVERS, TEAM_A_PLAYERS } from '../src/shared/constants';
 import { isValidDelivery } from '../src/shared/domain';
 import { classifyQuestionRules } from './ai/ask';
 import { generateDelivery } from './simulator';
@@ -16,15 +17,15 @@ test('generateDelivery never emits an invalid delivery over 2000 draws', () => {
     const step = generateDelivery(
       {
         innings: (i % 2 === 0 ? 1 : 2) as 1 | 2,
-        over: i % 5,
-        legalInOver: i % 6,
+        over: i % SIM_DEFAULT_OVERS,
+        legalInOver: i % OVER_LEGAL_BALLS,
         crease,
       },
       rng
     );
     assert.equal(isValidDelivery(step.delivery), true, `Invalid delivery at draw ${i}`);
     crease = step.nextCrease;
-    if (crease.nextBatterIdx >= 11) {
+    if (crease.nextBatterIdx >= TEAM_A_PLAYERS.length) {
       crease = { strikerIdx: 0, nonStrikerIdx: 1, nextBatterIdx: 2 };
     }
   }

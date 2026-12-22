@@ -6,30 +6,97 @@ import http from "node:http";
 import path from "node:path";
 import express from "express";
 
+// src/shared/matchConfig.ts
+var MATCH_CONFIG = {
+  // --- Match format ---
+  oversPerInnings: 5,
+  // Legal range: 1..50
+  maxOversPerInnings: 50,
+  ballsPerOver: 6,
+  // Legal balls per over (wides/no-balls do not count)
+  wicketsPerInnings: 10,
+  inningsPerMatch: 2,
+  // --- Live simulator timing ---
+  simEnabled: true,
+  ballIntervalMs: 3e3,
+  // 1 ball every 3 seconds
+  minBallIntervalMs: 200,
+  maxBallIntervalMs: 1e4,
+  warmStartBalls: 4,
+  // Initial deliveries seeded on a brand-new empty DB
+  // --- Demo match identity & lineups ---
+  demoMatchId: "demo",
+  teamAName: "Saffron XI",
+  teamBName: "Indigo XI",
+  bowlersPerTeam: 5,
+  // Last N players in each squad rotate bowling each over
+  teamAPlayers: [
+    "Aarav Mehta",
+    "Kavya Rao",
+    "Rohan Nair",
+    "Priya Deshmukh",
+    "Vikram Shetty",
+    "Neha Kulkarni",
+    "Siddharth Iyer",
+    "Ananya Verma",
+    "Karan Malhotra",
+    "Devika Joshi",
+    "Arjun Pillai"
+  ],
+  teamBPlayers: [
+    "Diya Kapoor",
+    "Ishaan Chatterjee",
+    "Meera Krishnan",
+    "Kabir Bhatia",
+    "Tanvi Menon",
+    "Rahul Subramanian",
+    "Zoya Siddiqui",
+    "Nikhil Ghosh",
+    "Aditi Saxena",
+    "Varun Kulkarni",
+    "Shreya Bansal"
+  ],
+  // --- Predictions & scoring ---
+  predictionBuckets: ["0-5", "6-10", "11+"],
+  pointsExact: 10,
+  pointsAdjacent: 3,
+  // --- Fan chat, Ask & Auth limits ---
+  chatMaxLen: 280,
+  chatRateLimit: {
+    limit: 5,
+    windowMs: 1e4
+  },
+  askMaxLen: 300,
+  askRateLimit: {
+    limit: 10,
+    windowMs: 6e4
+  },
+  authRateLimit: {
+    limit: 10,
+    windowMs: 6e4
+  }
+};
+
 // src/shared/constants.ts
-var OVER_LEGAL_BALLS = 6;
-var WICKETS_PER_INNINGS = 10;
-var BUCKETS = ["0-5", "6-10", "11+"];
-var POINTS_EXACT = 10;
-var POINTS_ADJACENT = 3;
-var CHAT_MAX_LEN = 280;
-var CHAT_RATE_LIMIT = {
-  limit: 5,
-  windowMs: 1e4
-};
-var ASK_MAX_LEN = 300;
-var ASK_RATE_LIMIT = {
-  limit: 10,
-  windowMs: 6e4
-};
-var AUTH_RATE_LIMIT = {
-  limit: 10,
-  windowMs: 6e4
-};
-var SIM_MAX_INTERVAL_MS = 3e3;
-var SIM_MIN_INTERVAL_MS = 200;
-var SIM_DEFAULT_INTERVAL_MS = 2e3;
-var SIM_DEFAULT_OVERS = 5;
+var OVER_LEGAL_BALLS = MATCH_CONFIG.ballsPerOver;
+var WICKETS_PER_INNINGS = MATCH_CONFIG.wicketsPerInnings;
+var INNINGS_PER_MATCH = MATCH_CONFIG.inningsPerMatch;
+var MAX_OVERS_PER_INNINGS = MATCH_CONFIG.maxOversPerInnings;
+var BUCKETS = MATCH_CONFIG.predictionBuckets;
+var POINTS_EXACT = MATCH_CONFIG.pointsExact;
+var POINTS_ADJACENT = MATCH_CONFIG.pointsAdjacent;
+var CHAT_MAX_LEN = MATCH_CONFIG.chatMaxLen;
+var CHAT_RATE_LIMIT = MATCH_CONFIG.chatRateLimit;
+var ASK_MAX_LEN = MATCH_CONFIG.askMaxLen;
+var ASK_RATE_LIMIT = MATCH_CONFIG.askRateLimit;
+var AUTH_RATE_LIMIT = MATCH_CONFIG.authRateLimit;
+var SIM_ENABLED_DEFAULT = MATCH_CONFIG.simEnabled;
+var SIM_MAX_INTERVAL_MS = MATCH_CONFIG.maxBallIntervalMs;
+var SIM_MIN_INTERVAL_MS = MATCH_CONFIG.minBallIntervalMs;
+var SIM_DEFAULT_INTERVAL_MS = MATCH_CONFIG.ballIntervalMs;
+var SIM_DEFAULT_OVERS = MATCH_CONFIG.oversPerInnings;
+var SIM_WARM_START_BALLS = MATCH_CONFIG.warmStartBalls;
+var BOWLERS_PER_TEAM = MATCH_CONFIG.bowlersPerTeam;
 var BALLS_PAGE_MAX = 5e3;
 var WS_PING_INTERVAL_MS = 2e4;
 var RING_BUFFER_SIZE = 200;
@@ -43,35 +110,11 @@ var WS_MAX_BUFFERED_BYTES = 1024 * 1024;
 var COMMENTARY_TIMEOUT_MS = 4e3;
 var MODERATION_TIMEOUT_MS = 2e3;
 var ASK_TIMEOUT_MS = 8e3;
-var DEMO_MATCH_ID = "demo";
-var TEAM_A_NAME = "Saffron XI";
-var TEAM_B_NAME = "Indigo XI";
-var TEAM_A_PLAYERS = [
-  "Aarav Mehta",
-  "Kavya Rao",
-  "Rohan Nair",
-  "Priya Deshmukh",
-  "Vikram Shetty",
-  "Neha Kulkarni",
-  "Siddharth Iyer",
-  "Ananya Verma",
-  "Karan Malhotra",
-  "Devika Joshi",
-  "Arjun Pillai"
-];
-var TEAM_B_PLAYERS = [
-  "Diya Kapoor",
-  "Ishaan Chatterjee",
-  "Meera Krishnan",
-  "Kabir Bhatia",
-  "Tanvi Menon",
-  "Rahul Subramanian",
-  "Zoya Siddiqui",
-  "Nikhil Ghosh",
-  "Aditi Saxena",
-  "Varun Kulkarni",
-  "Shreya Bansal"
-];
+var DEMO_MATCH_ID = MATCH_CONFIG.demoMatchId;
+var TEAM_A_NAME = MATCH_CONFIG.teamAName;
+var TEAM_B_NAME = MATCH_CONFIG.teamBName;
+var TEAM_A_PLAYERS = MATCH_CONFIG.teamAPlayers;
+var TEAM_B_PLAYERS = MATCH_CONFIG.teamBPlayers;
 var REFUSAL_MESSAGE = "I can only answer from this match's recorded data, and I can't answer that.";
 
 // server/auth.ts
@@ -115,7 +158,7 @@ function initDatabase(config) {
       title             TEXT NOT NULL,
       team_a            TEXT NOT NULL,
       team_b            TEXT NOT NULL,
-      overs_per_innings INTEGER NOT NULL CHECK (overs_per_innings BETWEEN 1 AND 20),
+      overs_per_innings INTEGER NOT NULL CHECK (overs_per_innings BETWEEN 1 AND ${MAX_OVERS_PER_INNINGS}),
       cycle             INTEGER NOT NULL DEFAULT 1,
       last_seq          INTEGER NOT NULL DEFAULT 0,
       sim_state         TEXT NOT NULL DEFAULT '{"strikerIdx":0,"nonStrikerIdx":1,"nextBatterIdx":2}',
@@ -128,7 +171,7 @@ function initDatabase(config) {
       cycle               INTEGER NOT NULL,
       innings             INTEGER NOT NULL CHECK (innings IN (1, 2)),
       over_num            INTEGER NOT NULL CHECK (over_num >= 0),
-      ball_in_over        INTEGER NOT NULL CHECK (ball_in_over BETWEEN 0 AND 6),
+      ball_in_over        INTEGER NOT NULL CHECK (ball_in_over >= 0),
       legal               INTEGER NOT NULL CHECK (legal IN (0, 1)),
       batter              TEXT NOT NULL,
       bowler              TEXT NOT NULL,
@@ -191,6 +234,82 @@ function initDatabase(config) {
       UNIQUE (match_id, cycle, innings)
     );
   `);
+  const matchesTableSql = db.prepare(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'matches'`).get()?.sql;
+  if (matchesTableSql && /BETWEEN\s+1\s+AND\s+20/i.test(matchesTableSql)) {
+    db.exec("PRAGMA foreign_keys = OFF;");
+    db.exec("BEGIN IMMEDIATE;");
+    try {
+      db.exec(`
+        CREATE TABLE matches_migrated (
+          id                TEXT PRIMARY KEY,
+          title             TEXT NOT NULL,
+          team_a            TEXT NOT NULL,
+          team_b            TEXT NOT NULL,
+          overs_per_innings INTEGER NOT NULL CHECK (overs_per_innings BETWEEN 1 AND ${MAX_OVERS_PER_INNINGS}),
+          cycle             INTEGER NOT NULL DEFAULT 1,
+          last_seq          INTEGER NOT NULL DEFAULT 0,
+          sim_state         TEXT NOT NULL DEFAULT '{"strikerIdx":0,"nonStrikerIdx":1,"nextBatterIdx":2}',
+          created_at        TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+        );
+        INSERT INTO matches_migrated SELECT * FROM matches;
+        DROP TABLE matches;
+        ALTER TABLE matches_migrated RENAME TO matches;
+      `);
+      db.exec("COMMIT;");
+    } catch (err) {
+      db.exec("ROLLBACK;");
+      throw err;
+    } finally {
+      db.exec("PRAGMA foreign_keys = ON;");
+    }
+  }
+  const ballsTableSql = db.prepare(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'balls'`).get()?.sql;
+  if (ballsTableSql && /ball_in_over[\s\S]*BETWEEN\s+0\s+AND\s+6/i.test(ballsTableSql)) {
+    db.exec("PRAGMA foreign_keys = OFF;");
+    db.exec("BEGIN IMMEDIATE;");
+    try {
+      db.exec(`
+        CREATE TABLE balls_migrated (
+          match_id            TEXT NOT NULL REFERENCES matches(id),
+          seq                 INTEGER NOT NULL,
+          cycle               INTEGER NOT NULL,
+          innings             INTEGER NOT NULL CHECK (innings IN (1, 2)),
+          over_num            INTEGER NOT NULL CHECK (over_num >= 0),
+          ball_in_over        INTEGER NOT NULL CHECK (ball_in_over >= 0),
+          legal               INTEGER NOT NULL CHECK (legal IN (0, 1)),
+          batter              TEXT NOT NULL,
+          bowler              TEXT NOT NULL,
+          runs_bat            INTEGER NOT NULL CHECK (runs_bat BETWEEN 0 AND 6),
+          extra_type          TEXT CHECK (extra_type IN ('wide', 'no_ball', 'bye', 'leg_bye')),
+          extra_runs          INTEGER NOT NULL DEFAULT 0 CHECK (extra_runs >= 0),
+          wicket_kind         TEXT CHECK (wicket_kind IN ('bowled', 'caught', 'lbw', 'run_out', 'stumped')),
+          player_out          TEXT,
+          total_runs          INTEGER NOT NULL,
+          innings_runs        INTEGER NOT NULL,
+          innings_wickets     INTEGER NOT NULL,
+          innings_legal_balls INTEGER NOT NULL,
+          innings_complete    INTEGER NOT NULL DEFAULT 0 CHECK (innings_complete IN (0, 1)),
+          match_complete      INTEGER NOT NULL DEFAULT 0 CHECK (match_complete IN (0, 1)),
+          target              INTEGER,
+          commentary          TEXT,
+          commentary_source   TEXT CHECK (commentary_source IN ('llm', 'template')),
+          ts                  INTEGER NOT NULL,
+          created_at          TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+          PRIMARY KEY (match_id, seq)
+        );
+        INSERT INTO balls_migrated SELECT * FROM balls;
+        DROP TABLE balls;
+        ALTER TABLE balls_migrated RENAME TO balls;
+        CREATE INDEX IF NOT EXISTS balls_over_idx ON balls (match_id, cycle, innings, over_num);
+      `);
+      db.exec("COMMIT;");
+    } catch (err) {
+      db.exec("ROLLBACK;");
+      throw err;
+    } finally {
+      db.exec("PRAGMA foreign_keys = ON;");
+    }
+  }
   const initialSimState = JSON.stringify({
     strikerIdx: 0,
     nonStrikerIdx: 1,
@@ -789,8 +908,8 @@ Valid players in this match: ${ALL_PLAYERS.join(", ")}.`,
           last.innings,
           last.innings_runs,
           last.innings_wickets,
-          Math.floor(last.innings_legal_balls / 6),
-          last.innings_legal_balls % 6
+          Math.floor(last.innings_legal_balls / OVER_LEGAL_BALLS),
+          last.innings_legal_balls % OVER_LEGAL_BALLS
         ]);
         if (last.target !== null) allowed.add(last.target);
         return {
@@ -813,7 +932,7 @@ Valid players in this match: ${ALL_PLAYERS.join(", ")}.`,
             allowedNumbers: /* @__PURE__ */ new Set([0])
           };
         }
-        const rr = Math.round(last.innings_runs / (last.innings_legal_balls / 6) * 100) / 100;
+        const rr = Math.round(last.innings_runs / (last.innings_legal_balls / OVER_LEGAL_BALLS) * 100) / 100;
         const overs = formatOvers(last.innings_legal_balls);
         return {
           template: `The current run rate in innings ${last.innings} is ${rr.toFixed(2)} across ${overs} overs.`,
@@ -821,8 +940,8 @@ Valid players in this match: ${ALL_PLAYERS.join(", ")}.`,
           allowedNumbers: /* @__PURE__ */ new Set([
             last.innings,
             rr,
-            Math.floor(last.innings_legal_balls / 6),
-            last.innings_legal_balls % 6
+            Math.floor(last.innings_legal_balls / OVER_LEGAL_BALLS),
+            last.innings_legal_balls % OVER_LEGAL_BALLS
           ])
         };
       }
@@ -1339,8 +1458,8 @@ var SummaryService = class {
           innings,
           finalRow.innings_runs,
           finalRow.innings_wickets,
-          Math.floor(finalRow.innings_legal_balls / 6),
-          finalRow.innings_legal_balls % 6,
+          Math.floor(finalRow.innings_legal_balls / OVER_LEGAL_BALLS),
+          finalRow.innings_legal_balls % OVER_LEGAL_BALLS,
           fours,
           sixes,
           extrasRow.extras
@@ -1861,7 +1980,7 @@ function loadConfig() {
     process.env.SIM_OVERS_PER_INNINGS,
     SIM_DEFAULT_OVERS,
     1,
-    20
+    MAX_OVERS_PER_INNINGS
   );
   const corsRaw = process.env.CORS_ORIGINS ?? "";
   const corsOrigins = corsRaw.split(",").map((s) => s.trim()).filter(Boolean);
@@ -1900,7 +2019,7 @@ function loadConfig() {
       1e3,
       2e4
     ),
-    simEnabled: (process.env.SIM_ENABLED ?? "true").toLowerCase() !== "false",
+    simEnabled: process.env.SIM_ENABLED === void 0 || process.env.SIM_ENABLED.trim() === "" ? SIM_ENABLED_DEFAULT : process.env.SIM_ENABLED.toLowerCase() !== "false",
     simBallIntervalMs,
     simOversPerInnings,
     simSeed: process.env.SIM_SEED?.trim() || null,
@@ -2464,7 +2583,8 @@ function generateDelivery(params, rng) {
   const nonStrikerIdx = Math.min(params.crease.nonStrikerIdx, battingTeam.length - 1);
   let nextBatterIdx = params.crease.nextBatterIdx;
   const batter = battingTeam[strikerIdx];
-  const bowlerIdx = bowlingTeam.length - 5 + params.over % 5;
+  const bowlerPool = Math.max(1, Math.min(BOWLERS_PER_TEAM, bowlingTeam.length));
+  const bowlerIdx = bowlingTeam.length - bowlerPool + params.over % bowlerPool;
   const bowler = bowlingTeam[bowlerIdx];
   const roll = rng();
   let delivery;
@@ -2593,7 +2713,7 @@ var MatchSimulator = class {
   async ensureWarmStart() {
     const match = this.ballService.getMatchRow(DEMO_MATCH_ID);
     if (!match || match.last_seq > 0) return;
-    await this.emitBalls(DEMO_MATCH_ID, 4);
+    await this.emitBalls(DEMO_MATCH_ID, SIM_WARM_START_BALLS);
   }
   start() {
     if (!this.config.simEnabled || this.running) return;

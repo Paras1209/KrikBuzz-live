@@ -32,7 +32,7 @@ export function bucketForRuns(runs: number): Bucket {
   return '11+';
 }
 
-export function scorePrediction(predicted: Bucket, actual: Bucket): 0 | 3 | 10 {
+export function scorePrediction(predicted: Bucket, actual: Bucket): number {
   const pIdx = BUCKETS.indexOf(predicted);
   const aIdx = BUCKETS.indexOf(actual);
   if (pIdx === -1 || aIdx === -1) return 0;

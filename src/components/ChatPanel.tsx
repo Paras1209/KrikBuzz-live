@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Send } from 'lucide-react';
-import { CHAT_MAX_LEN } from '../shared/constants';
+import { CHAT_MAX_LEN, CHAT_RATE_LIMIT } from '../shared/constants';
 import type { ChatMessage, User } from '../shared/types';
 import { ApiClientError, api } from '../lib/api';
 import { Link } from '../lib/router';
@@ -66,7 +66,9 @@ export function ChatPanel({
     >
       <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3.5">
         <h2 className="text-sm font-semibold text-slate-900">Fan chat</h2>
-        <span className="text-xs text-slate-500">5 msgs / 10s · Moderated</span>
+        <span className="text-xs text-slate-500">
+          {CHAT_RATE_LIMIT.limit} msgs / {Math.round(CHAT_RATE_LIMIT.windowMs / 1000)}s · Moderated
+        </span>
       </div>
 
       <ol
