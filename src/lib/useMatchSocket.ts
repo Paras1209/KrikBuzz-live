@@ -1,0 +1,354 @@
+import { useCallback, useEffect, useReducer, useRef } from 'react';
+import type {
+  Ball,
+  ChatMessage,
+  InningsSummary,
+  LeaderboardEntry,
+  MatchSummary,
+  PredictionTarget,
+  Scoreboard,
+  WsServerMessage,
+} from '../shared/types';
+import { api } from './api';
+
+export type ConnectionStatus = 'connecting' | 'live' | 'reconnecting' | 'offline';
+
+interface MatchLiveState {
+  status: ConnectionStatus;
+  loading: boolean;
+  error: string | null;
+  match: MatchSummary | null;
+  balls: Ball[]; // oldest -> newest sorted by seq
+  lastSeq: number;
+  scoreboard: Scoreboard | null;
+  predictionTarget: PredictionTarget;
+  leaderboard: LeaderboardEntry[];
+  chatMessages: ChatMessage[];
+  inningsSummaries: InningsSummary[];
+  lastOverScoredAt: number;
+}
+
+type Action =
+  | { type: 'LOAD_START' }
+  | { type: 'LOAD_ERROR'; message: string }
+  | {
+      type: 'INIT';
+      match: MatchSummary;
+      balls: Ball[];
+      leaderboard: LeaderboardEntry[];
+      chatMessages: ChatMessage[];
+      inningsSummaries: InningsSummary[];
+    }
+  | { type: 'STATUS'; status: ConnectionStatus }
+  | { type: 'BALL'; ball: Ball }
+  | { type: 'BACKFILL'; balls: Ball[] }
+  | { type: 'COMMENTARY'; seq: number; text: string; source: 'llm' | 'template' }
+  | { type: 'CHAT'; message: ChatMessage }
+  | { type: 'LEADERBOARD'; leaderboard: LeaderboardEntry[] }
+  | { type: 'OVER_SCORED' }
+  | { type: 'INNINGS_SUMMARY'; summary: InningsSummary };
+
+function mergeBalls(existing: Ball[], incoming: Ball[]): Ball[] {
+  const map = new Map<number, Ball>();
+  for (const b of existing) map.set(b.seq, b);
+  for (const b of incoming) {
+    const prev = map.get(b.seq);
+    if (prev && prev.commentary && !b.commentary) {
+      map.set(b.seq, { ...b, commentary: prev.commentary, commentarySource: prev.commentarySource });
+    } else {
+      map.set(b.seq, b);
+    }
+  }
+  return Array.from(map.values())
+    .sort((a, b) => a.seq - b.seq)
+    .slice(-180);
+}
+
+function reducer(state: MatchLiveState, action: Action): MatchLiveState {
+  switch (action.type) {
+    case 'LOAD_START':
+      return { ...state, loading: true, error: null };
+    case 'LOAD_ERROR':
+      return { ...state, loading: false, error: action.message };
+    case 'INIT': {
+      const merged = mergeBalls([], action.balls);
+      const latest = merged.length > 0 ? merged[merged.length - 1] : null;
+      return {
+        ...state,
+        loading: false,
+        error: null,
+        match: action.match,
+        balls: merged,
+        lastSeq: latest ? latest.seq : action.match.lastSeq,
+        scoreboard: latest ? latest.scoreboard : action.match.scoreboard,
+        predictionTarget: latest ? latest.predictionTarget : action.match.predictionTarget,
+        leaderboard: action.leaderboard,
+        chatMessages: action.chatMessages,
+        inningsSummaries: action.inningsSummaries,
+      };
+    }
+    case 'STATUS':
+      return { ...state, status: action.status };
+    case 'BALL': {
+      if (state.balls.some((b) => b.seq === action.ball.seq)) {
+        return state;
+      }
+      const nextBalls = mergeBalls(state.balls, [action.ball]);
+      const latest = nextBalls[nextBalls.length - 1];
+      return {
+        ...state,
+        balls: nextBalls,
+        lastSeq: latest.seq,
+        scoreboard: latest.scoreboard,
+        predictionTarget: latest.predictionTarget,
+        match: state.match
+          ? {
+              ...state.match,
+              cycle: latest.cycle,
+              lastSeq: latest.seq,
+              scoreboard: latest.scoreboard,
+              predictionTarget: latest.predictionTarget,
+            }
+          : state.match,
+      };
+    }
+    case 'BACKFILL': {
+      const nextBalls = mergeBalls(state.balls, action.balls);
+      const latest = nextBalls.length > 0 ? nextBalls[nextBalls.length - 1] : null;
+      return {
+        ...state,
+        balls: nextBalls,
+        lastSeq: latest ? latest.seq : state.lastSeq,
+        scoreboard: latest ? latest.scoreboard : state.scoreboard,
+        predictionTarget: latest ? latest.predictionTarget : state.predictionTarget,
+      };
+    }
+    case 'COMMENTARY': {
+      const nextBalls = state.balls.map((b) =>
+        b.seq === action.seq
+          ? { ...b, commentary: action.text, commentarySource: action.source }
+          : b
+      );
+      return { ...state, balls: nextBalls };
+    }
+    case 'CHAT': {
+      if (state.chatMessages.some((m) => m.id === action.message.id)) {
+        return state;
+      }
+      return {
+        ...state,
+        chatMessages: [...state.chatMessages, action.message].slice(-100),
+      };
+    }
+    case 'LEADERBOARD':
+      return { ...state, leaderboard: action.leaderboard };
+    case 'OVER_SCORED':
+      return { ...state, lastOverScoredAt: Date.now() };
+    case 'INNINGS_SUMMARY': {
+      if (
+        state.inningsSummaries.some(
+          (s) => s.cycle === action.summary.cycle && s.innings === action.summary.innings
+        )
+      ) {
+        return state;
+      }
+      // Keep only current cycle summaries alongside latest
+      const filtered = state.inningsSummaries.filter((s) => s.cycle === action.summary.cycle);
+      return {
+        ...state,
+        inningsSummaries: [...filtered, action.summary].sort((a, b) => a.innings - b.innings),
+      };
+    }
+    default:
+      return state;
+  }
+}
+
+const initialState: MatchLiveState = {
+  status: 'connecting',
+  loading: true,
+  error: null,
+  match: null,
+  balls: [],
+  lastSeq: 0,
+  scoreboard: null,
+  predictionTarget: { innings: 1, over: 0 },
+  leaderboard: [],
+  chatMessages: [],
+  inningsSummaries: [],
+  lastOverScoredAt: 0,
+};
+
+export function useMatchSocket(matchId: string) {
+  const [state, dispatch] = useReducer(reducer, initialState);
+  const lastSeqRef = useRef<number>(0);
+  const retryCountRef = useRef<number>(0);
+  const socketRef = useRef<WebSocket | null>(null);
+  const reconnectTimerRef = useRef<number | null>(null);
+  const unmountedRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    lastSeqRef.current = state.lastSeq;
+  }, [state.lastSeq]);
+
+  const backfillGap = useCallback(
+    async (since: number) => {
+      try {
+        const res = await api.getBalls(matchId, since, 200);
+        if (!unmountedRef.current && res.balls.length > 0) {
+          dispatch({ type: 'BACKFILL', balls: res.balls });
+        }
+      } catch {
+        // Retry naturally on next reconnect
+      }
+    },
+    [matchId]
+  );
+
+  const connect = useCallback(
+    (since: number) => {
+      if (unmountedRef.current) return;
+      if (socketRef.current) {
+        socketRef.current.close();
+        socketRef.current = null;
+      }
+
+      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const wsUrl = `${protocol}//${window.location.host}/ws?matchId=${encodeURIComponent(matchId)}&since=${since}`;
+      const ws = new WebSocket(wsUrl);
+      socketRef.current = ws;
+
+      ws.onopen = () => {
+        if (unmountedRef.current) return;
+        retryCountRef.current = 0;
+        dispatch({ type: 'STATUS', status: 'live' });
+      };
+
+      ws.onmessage = (event) => {
+        if (unmountedRef.current) return;
+        let msg: WsServerMessage;
+        try {
+          msg = JSON.parse(event.data as string) as WsServerMessage;
+        } catch {
+          return;
+        }
+
+        if (msg.type === 'ball') {
+          if (lastSeqRef.current > 0 && msg.seq > lastSeqRef.current + 1) {
+            void backfillGap(lastSeqRef.current);
+          }
+          if (msg.seq > lastSeqRef.current) {
+            lastSeqRef.current = msg.seq;
+          }
+          dispatch({ type: 'BALL', ball: msg });
+        } else if (msg.type === 'commentary') {
+          dispatch({
+            type: 'COMMENTARY',
+            seq: msg.seq,
+            text: msg.text,
+            source: msg.source,
+          });
+        } else if (msg.type === 'chat') {
+          dispatch({ type: 'CHAT', message: msg.message });
+        } else if (msg.type === 'leaderboard') {
+          dispatch({ type: 'LEADERBOARD', leaderboard: msg.leaderboard });
+        } else if (msg.type === 'over_scored') {
+          dispatch({ type: 'OVER_SCORED' });
+        } else if (msg.type === 'innings_summary') {
+          dispatch({ type: 'INNINGS_SUMMARY', summary: msg.summary });
+        }
+      };
+
+      ws.onclose = () => {
+        if (unmountedRef.current) return;
+        if (!navigator.onLine) {
+          dispatch({ type: 'STATUS', status: 'offline' });
+        } else {
+          dispatch({ type: 'STATUS', status: 'reconnecting' });
+        }
+        // Exponential backoff 500ms -> 10s cap with full jitter
+        const base = Math.min(10_000, 500 * Math.pow(2, retryCountRef.current));
+        const delay = Math.round(Math.random() * base) + 250;
+        retryCountRef.current += 1;
+        reconnectTimerRef.current = window.setTimeout(() => {
+          connect(lastSeqRef.current);
+        }, delay);
+      };
+
+      ws.onerror = () => {
+        ws.close();
+      };
+    },
+    [backfillGap, matchId]
+  );
+
+  const loadInitial = useCallback(async () => {
+    dispatch({ type: 'LOAD_START' });
+    dispatch({ type: 'STATUS', status: 'connecting' });
+    try {
+      const [matchRes, ballsRes, boardRes, chatRes] = await Promise.all([
+        api.getMatch(matchId),
+        api.getBalls(matchId, Math.max(0, 0), 200),
+        api.getLeaderboard(matchId),
+        api.getChat(matchId, 50),
+      ]);
+      if (unmountedRef.current) return;
+
+      // Take the latest 120 balls for crisp initial render
+      const recentBalls = ballsRes.balls.slice(-120);
+      const startSeq =
+        recentBalls.length > 0 ? recentBalls[recentBalls.length - 1].seq : matchRes.match.lastSeq;
+      lastSeqRef.current = startSeq;
+
+      dispatch({
+        type: 'INIT',
+        match: matchRes.match,
+        balls: recentBalls,
+        leaderboard: boardRes.leaderboard,
+        chatMessages: chatRes.messages,
+        inningsSummaries: matchRes.inningsSummaries,
+      });
+
+      connect(startSeq);
+    } catch (err) {
+      if (unmountedRef.current) return;
+      dispatch({
+        type: 'LOAD_ERROR',
+        message: err instanceof Error ? err.message : 'Unable to load match data.',
+      });
+      dispatch({ type: 'STATUS', status: 'offline' });
+    }
+  }, [connect, matchId]);
+
+  useEffect(() => {
+    unmountedRef.current = false;
+    void loadInitial();
+
+    const onOnline = () => {
+      dispatch({ type: 'STATUS', status: 'reconnecting' });
+      connect(lastSeqRef.current);
+    };
+    const onOffline = () => {
+      dispatch({ type: 'STATUS', status: 'offline' });
+    };
+
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+
+    return () => {
+      unmountedRef.current = true;
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+      if (reconnectTimerRef.current) window.clearTimeout(reconnectTimerRef.current);
+      if (socketRef.current) {
+        socketRef.current.close();
+        socketRef.current = null;
+      }
+    };
+  }, [connect, loadInitial]);
+
+  return {
+    ...state,
+    retry: loadInitial,
+  };
+}
