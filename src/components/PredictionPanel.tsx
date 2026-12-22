@@ -82,16 +82,16 @@ export function PredictionPanel({
 
   return (
     <div className="space-y-4">
-      <section className="rounded-2xl border border-slate-200 bg-white p-5">
+      <section className="glass-card p-5">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h2 className="text-sm font-semibold text-slate-900">Next over prediction</h2>
-            <p className="mt-1 text-xs text-slate-500">
+            <h2 className="text-base font-semibold text-white">Next over prediction</h2>
+            <p className="mt-1 text-xs text-slate-300">
               Innings {target.innings} · Over {target.over + 1} (index {target.over}) · {POINTS_EXACT} pts exact, {POINTS_ADJACENT} pts adjacent
             </p>
           </div>
           {currentPick ? (
-            <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 whitespace-nowrap shrink-0">
+            <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-300 whitespace-nowrap shrink-0">
               <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
               Locked in
             </span>
@@ -99,22 +99,22 @@ export function PredictionPanel({
         </div>
 
         {!user ? (
-          <div className="mt-5 rounded-xl bg-slate-50 p-4 text-center">
+          <div className="skeuo-well mt-5 p-4 text-center">
             <Lock className="mx-auto h-5 w-5 text-slate-400" aria-hidden="true" />
-            <p className="mt-2 text-sm font-medium text-slate-900">Sign in to predict overs</p>
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-2 text-sm font-semibold text-white">Sign in to predict overs</p>
+            <p className="mt-1 text-xs text-slate-300">
               Pick the run bucket before each over starts and climb the live leaderboard.
             </p>
             <Link
               to="/login"
-              className="mt-4 inline-flex min-h-[44px] items-center justify-center rounded-lg bg-emerald-700 px-5 text-xs font-semibold text-white transition-colors hover:bg-emerald-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+              className="skeuo-btn-primary mt-4 inline-flex min-h-[44px] items-center justify-center px-5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400"
             >
               Sign in to play
             </Link>
           </div>
         ) : (
           <div className="mt-4">
-            <div className="grid grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-3 gap-3">
               {BUCKETS.map((bucket) => {
                 const isSelected = currentPick?.bucket === bucket;
                 const isDisabled = Boolean(currentPick) || submitting !== null;
@@ -125,12 +125,12 @@ export function PredictionPanel({
                     disabled={isDisabled}
                     aria-pressed={isSelected}
                     onClick={() => void submitBucket(bucket)}
-                    className={`flex min-h-[68px] flex-col items-center justify-center rounded-xl border px-2 py-3 text-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 ${
+                    className={`flex min-h-[70px] flex-col items-center justify-center px-2 py-3 text-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400 ${
                       isSelected
-                        ? 'border-emerald-700 bg-emerald-700 text-white'
+                        ? 'skeuo-btn-primary'
                         : isDisabled
-                          ? 'cursor-not-allowed border-slate-200 bg-slate-50 text-slate-400'
-                          : 'border-slate-200 bg-white text-slate-900 hover:border-emerald-600 hover:bg-emerald-50/50'
+                          ? 'skeuo-well cursor-not-allowed text-slate-400'
+                          : 'skeuo-btn-secondary text-slate-100'
                     }`}
                   >
                     <span className="font-[family-name:var(--font-mono)] text-sm font-semibold tabular-nums">
@@ -138,7 +138,7 @@ export function PredictionPanel({
                     </span>
                     <span
                       className={`mt-0.5 text-[11px] ${
-                        isSelected ? 'text-emerald-100' : 'text-slate-500'
+                        isSelected ? 'text-emerald-100' : 'text-slate-300'
                       }`}
                     >
                       {BUCKET_META[bucket].hint}
@@ -149,7 +149,7 @@ export function PredictionPanel({
             </div>
 
             {currentPick ? (
-              <p className="mt-3 text-xs font-medium text-emerald-800">
+              <p className="mt-3 text-xs font-medium text-emerald-300">
                 Your pick ({currentPick.bucket} runs) is locked for innings {target.innings}, over {target.over + 1}.
               </p>
             ) : null}
@@ -157,7 +157,7 @@ export function PredictionPanel({
             {submitError ? (
               <p
                 role="alert"
-                className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-xs font-medium text-red-800"
+                className="glass-alert-error mt-3 px-3.5 py-2.5 text-xs font-medium"
               >
                 {submitError}
               </p>
@@ -167,9 +167,9 @@ export function PredictionPanel({
       </section>
 
       {user ? (
-        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
-          <div className="border-b border-slate-100 px-5 py-3.5">
-            <h3 className="text-sm font-semibold text-slate-900">Your recent picks</h3>
+        <section className="glass-card overflow-hidden">
+          <div className="border-b border-white/10 px-5 py-3.5">
+            <h3 className="text-base font-semibold text-white">Your recent picks</h3>
           </div>
           {loading ? (
             <LoadingState label="Loading picks..." />
@@ -181,14 +181,14 @@ export function PredictionPanel({
               description="Lock in your first pick above before the next over begins."
             />
           ) : (
-            <ul className="divide-y divide-slate-100">
+            <ul className="divide-y divide-white/10">
               {predictions.slice(0, 12).map((p) => (
                 <li key={p.id} className="flex items-center justify-between gap-3 px-5 py-3 text-sm">
                   <div>
-                    <p className="font-medium text-slate-900 tabular-nums">
+                    <p className="font-medium text-white tabular-nums">
                       Inn {p.innings} · Over {p.over + 1} · Pick {p.bucket}
                     </p>
-                    <p className="text-xs text-slate-500 tabular-nums">
+                    <p className="text-xs text-slate-400 tabular-nums">
                       {p.status === 'scored' && p.actualRuns !== null
                         ? `Actual: ${p.actualRuns} runs (${p.actualBucket})`
                         : 'Awaiting end of over'}
@@ -198,10 +198,10 @@ export function PredictionPanel({
                     className={`font-[family-name:var(--font-mono)] text-xs font-semibold tabular-nums whitespace-nowrap shrink-0 ${
                       p.status === 'scored'
                         ? p.points === POINTS_EXACT
-                          ? 'text-emerald-700'
+                          ? 'text-emerald-300'
                           : p.points === POINTS_ADJACENT
-                            ? 'text-amber-700'
-                            : 'text-slate-500'
+                            ? 'text-amber-300'
+                            : 'text-slate-300'
                         : 'text-slate-400'
                     }`}
                   >

@@ -62,11 +62,11 @@ export function ChatPanel({
   return (
     <section
       aria-label="Fan chat"
-      className="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white"
+      className="glass-card flex flex-col overflow-hidden"
     >
-      <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3.5">
-        <h2 className="text-sm font-semibold text-slate-900">Fan chat</h2>
-        <span className="text-xs text-slate-500">
+      <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
+        <h2 className="text-base font-semibold text-white">Fan chat</h2>
+        <span className="text-xs text-slate-400">
           {CHAT_RATE_LIMIT.limit} msgs / {Math.round(CHAT_RATE_LIMIT.windowMs / 1000)}s · Moderated
         </span>
       </div>
@@ -88,7 +88,7 @@ export function ChatPanel({
               <li key={msg.id} className="text-sm">
                 <div className="flex items-baseline gap-2">
                   <span
-                    className={`font-semibold ${isMe ? 'text-emerald-700' : 'text-slate-900'}`}
+                    className={`font-semibold ${isMe ? 'text-emerald-300' : 'text-white'}`}
                   >
                     {msg.name}
                   </span>
@@ -99,20 +99,20 @@ export function ChatPanel({
                     })}
                   </time>
                 </div>
-                <p className="mt-0.5 break-words leading-relaxed text-slate-700">{msg.text}</p>
+                <p className="mt-0.5 break-words leading-relaxed text-slate-200">{msg.text}</p>
               </li>
             );
           })
         )}
       </ol>
 
-      <div className="border-t border-slate-100 bg-slate-50/70 p-4">
+      <div className="border-t border-white/10 bg-black/15 p-4">
         {!user ? (
           <div className="flex items-center justify-between gap-3">
-            <p className="text-xs text-slate-600">Sign in to join the live fan chat.</p>
+            <p className="text-xs text-slate-300">Sign in to join the live fan chat.</p>
             <Link
               to="/login"
-              className="inline-flex min-h-[40px] items-center rounded-lg bg-emerald-700 px-4 text-xs font-semibold text-white transition-colors hover:bg-emerald-800 whitespace-nowrap shrink-0"
+              className="skeuo-btn-primary inline-flex min-h-[40px] items-center px-4 text-xs font-semibold whitespace-nowrap shrink-0"
             >
               Sign in
             </Link>
@@ -122,15 +122,15 @@ export function ChatPanel({
             {error ? (
               <p
                 role="alert"
-                className={`rounded-lg px-3 py-2 text-xs font-medium ${
-                  cooldown > 0 ? 'bg-amber-50 text-amber-900' : 'bg-red-50 text-red-800'
+                className={`px-3.5 py-2.5 text-xs font-medium ${
+                  cooldown > 0 ? 'glass-alert-warn' : 'glass-alert-error'
                 }`}
               >
                 {error}
                 {cooldown > 0 ? ` (${cooldown}s)` : ''}
               </p>
             ) : null}
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2.5">
               <label htmlFor="chat-input" className="sr-only">
                 Send a message to fan chat
               </label>
@@ -142,13 +142,13 @@ export function ChatPanel({
                 onChange={(e) => setText(e.target.value)}
                 placeholder={cooldown > 0 ? `Slow down (${cooldown}s)...` : 'Say something about the match...'}
                 disabled={sending || cooldown > 0}
-                className="min-h-[44px] flex-1 rounded-lg border border-slate-300 bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20 disabled:bg-slate-100"
+                className="skeuo-input min-h-[44px] flex-1 px-3.5 text-sm disabled:opacity-60"
               />
               <button
                 type="submit"
                 disabled={sending || cooldown > 0 || !text.trim()}
                 aria-label="Send message"
-                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg bg-emerald-700 px-4 text-white transition-colors hover:bg-emerald-800 disabled:cursor-not-allowed disabled:bg-slate-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+                className="skeuo-btn-primary inline-flex min-h-[44px] min-w-[44px] items-center justify-center px-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400"
               >
                 <Send className="h-4 w-4" aria-hidden="true" />
               </button>

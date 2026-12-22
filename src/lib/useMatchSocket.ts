@@ -73,15 +73,24 @@ function reducer(state: MatchLiveState, action: Action): MatchLiveState {
     case 'INIT': {
       const merged = mergeBalls([], action.balls);
       const latest = merged.length > 0 ? merged[merged.length - 1] : null;
+      const syncedLastSeq = latest ? Math.max(latest.seq, action.match.lastSeq) : action.match.lastSeq;
+      const syncedScoreboard = latest ? latest.scoreboard : action.match.scoreboard;
+      const syncedTarget = latest ? latest.predictionTarget : action.match.predictionTarget;
       return {
         ...state,
         loading: false,
         error: null,
-        match: action.match,
+        match: {
+          ...action.match,
+          cycle: latest ? latest.cycle : action.match.cycle,
+          lastSeq: syncedLastSeq,
+          scoreboard: syncedScoreboard,
+          predictionTarget: syncedTarget,
+        },
         balls: merged,
-        lastSeq: latest ? latest.seq : action.match.lastSeq,
-        scoreboard: latest ? latest.scoreboard : action.match.scoreboard,
-        predictionTarget: latest ? latest.predictionTarget : action.match.predictionTarget,
+        lastSeq: syncedLastSeq,
+        scoreboard: syncedScoreboard,
+        predictionTarget: syncedTarget,
         leaderboard: action.leaderboard,
         chatMessages: action.chatMessages,
         inningsSummaries: action.inningsSummaries,
@@ -95,6 +104,9 @@ function reducer(state: MatchLiveState, action: Action): MatchLiveState {
       }
       const nextBalls = mergeBalls(state.balls, [action.ball]);
       const latest = nextBalls[nextBalls.length - 1];
+      if (!latest || latest.seq < state.lastSeq) {
+        return { ...state, balls: nextBalls };
+      }
       return {
         ...state,
         balls: nextBalls,
@@ -115,12 +127,15 @@ function reducer(state: MatchLiveState, action: Action): MatchLiveState {
     case 'BACKFILL': {
       const nextBalls = mergeBalls(state.balls, action.balls);
       const latest = nextBalls.length > 0 ? nextBalls[nextBalls.length - 1] : null;
+      if (!latest || latest.seq < state.lastSeq) {
+        return { ...state, balls: nextBalls };
+      }
       return {
         ...state,
         balls: nextBalls,
-        lastSeq: latest ? latest.seq : state.lastSeq,
-        scoreboard: latest ? latest.scoreboard : state.scoreboard,
-        predictionTarget: latest ? latest.predictionTarget : state.predictionTarget,
+        lastSeq: latest.seq,
+        scoreboard: latest.scoreboard,
+        predictionTarget: latest.predictionTarget,
       };
     }
     case 'COMMENTARY': {
@@ -190,6 +205,7 @@ export function useMatchSocket(matchId: string) {
   const reconnectTimerRef = useRef<number | null>(null);
   const statusBufferTimerRef = useRef<number | null>(null);
   const unmountedRef = useRef<boolean>(false);
+  const loadIdRef = useRef<number>(0);
 
   const clearStatusBuffer = useCallback(() => {
     if (statusBufferTimerRef.current !== null) {
@@ -331,17 +347,23 @@ export function useMatchSocket(matchId: string) {
   );
 
   const loadInitial = useCallback(async () => {
+    const requestId = ++loadIdRef.current;
     clearStatusBuffer();
     dispatch({ type: 'LOAD_START' });
     setStatus('connecting');
     try {
-      const [matchRes, ballsRes, boardRes, chatRes] = await Promise.all([
+      const [matchRes, boardRes, chatRes] = await Promise.all([
         api.getMatch(matchId),
-        api.getBalls(matchId, Math.max(0, 0), 200),
         api.getLeaderboard(matchId),
         api.getChat(matchId, 50),
       ]);
-      if (unmountedRef.current) return;
+      if (unmountedRef.current || requestId !== loadIdRef.current) return;
+
+      // Always fetch relative to current lastSeq so refreshes start at the live edge
+      // instead of replaying from ball #200.
+      const initialSince = Math.max(0, matchRes.match.lastSeq - 120);
+      const ballsRes = await api.getBalls(matchId, initialSince, 200);
+      if (unmountedRef.current || requestId !== loadIdRef.current) return;
 
       // Take the latest 120 balls for crisp initial render
       const recentBalls = ballsRes.balls.slice(-120);
@@ -360,7 +382,7 @@ export function useMatchSocket(matchId: string) {
 
       connect(startSeq);
     } catch (err) {
-      if (unmountedRef.current) return;
+      if (unmountedRef.current || requestId !== loadIdRef.current) return;
       dispatch({
         type: 'LOAD_ERROR',
         message: err instanceof Error ? err.message : 'Unable to load match data.',

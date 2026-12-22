@@ -45,11 +45,11 @@ export function AuthPage({
 
   return (
     <main className="mx-auto flex min-h-[calc(100vh-56px)] max-w-md flex-col justify-center px-4 py-10">
-      <div className="rounded-2xl border border-slate-200 bg-white p-7 shadow-sm">
-        <h1 className="font-[family-name:var(--font-display)] text-3xl font-bold tracking-tight text-slate-950">
+      <div className="glass-card p-7 sm:p-8">
+        <h1 className="font-[family-name:var(--font-display)] text-3xl font-bold tracking-normal text-white">
           {mode === 'signup' ? 'Create fan account' : 'Sign in to Krikbuzz Live'}
         </h1>
-        <p className="mt-1.5 text-sm text-slate-500">
+        <p className="mt-1.5 text-sm text-slate-300">
           {mode === 'signup'
             ? 'Join the live match to predict overs, chat with fans, and ask match questions.'
             : 'Access predictions, live fan chat, and grounded match Q&A.'}
@@ -58,7 +58,7 @@ export function AuthPage({
         <form onSubmit={(e) => void handleSubmit(e)} className="mt-6 space-y-4">
           {mode === 'signup' ? (
             <div>
-              <label htmlFor="auth-name" className="block text-xs font-semibold text-slate-700">
+              <label htmlFor="auth-name" className="block text-xs font-semibold text-slate-200">
                 Display name
               </label>
               <input
@@ -70,13 +70,13 @@ export function AuthPage({
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Asha Sharma"
-                className="mt-1.5 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
+                className="skeuo-input mt-1.5 min-h-[44px] w-full px-3.5 text-sm"
               />
             </div>
           ) : null}
 
           <div>
-            <label htmlFor="auth-email" className="block text-xs font-semibold text-slate-700">
+            <label htmlFor="auth-email" className="block text-xs font-semibold text-slate-200">
               Email address
             </label>
             <input
@@ -87,12 +87,12 @@ export function AuthPage({
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="fan@example.com"
-              className="mt-1.5 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
+              className="skeuo-input mt-1.5 min-h-[44px] w-full px-3.5 text-sm"
             />
           </div>
 
           <div>
-            <label htmlFor="auth-password" className="block text-xs font-semibold text-slate-700">
+            <label htmlFor="auth-password" className="block text-xs font-semibold text-slate-200">
               Password
             </label>
             <input
@@ -104,12 +104,12 @@ export function AuthPage({
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder={mode === 'signup' ? 'At least 8 characters' : 'Your password'}
-              className="mt-1.5 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
+              className="skeuo-input mt-1.5 min-h-[44px] w-full px-3.5 text-sm"
             />
           </div>
 
           {error ? (
-            <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-xs font-medium text-red-800">
+            <p role="alert" className="glass-alert-error px-3.5 py-2.5 text-xs font-medium">
               {error}
             </p>
           ) : null}
@@ -117,25 +117,25 @@ export function AuthPage({
           <button
             type="submit"
             disabled={submitting}
-            className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-lg bg-emerald-700 px-4 text-sm font-semibold text-white transition-colors hover:bg-emerald-800 disabled:bg-emerald-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+            className="skeuo-btn-primary flex min-h-[46px] w-full items-center justify-center gap-2 px-4 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400"
           >
             {submitting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : null}
             {mode === 'signup' ? 'Create account' : 'Sign in'}
           </button>
         </form>
 
-        <p className="mt-6 text-center text-xs text-slate-500">
+        <p className="mt-6 text-center text-xs text-slate-400">
           {mode === 'signup' ? (
             <>
               Already have an account?{' '}
-              <Link to="/login" className="font-semibold text-emerald-700 hover:underline">
+              <Link to="/login" className="font-semibold text-emerald-400 hover:underline">
                 Sign in
               </Link>
             </>
           ) : (
             <>
               New to Krikbuzz Live?{' '}
-              <Link to="/signup" className="font-semibold text-emerald-700 hover:underline">
+              <Link to="/signup" className="font-semibold text-emerald-400 hover:underline">
                 Create an account
               </Link>
             </>

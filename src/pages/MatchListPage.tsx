@@ -42,7 +42,7 @@ export function MatchListPage() {
   return (
     <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
       {/* Editorial Stadium Hero Banner */}
-      <section className="relative overflow-hidden rounded-3xl bg-[#0B1220] text-white">
+      <section className="skeuo-console relative overflow-hidden text-white">
         {!imgFailed ? (
           <img
             src={HERO_IMAGE}
@@ -58,9 +58,9 @@ export function MatchListPage() {
           className="absolute inset-0 bg-gradient-to-t from-[#0B1220]/95 via-[#0B1220]/55 to-[#0B1220]/20"
           aria-hidden="true"
         />
-        <div className="absolute inset-0 flex flex-col justify-end p-6 sm:p-10">
+        <div className="hero-dark-overlay absolute inset-0 flex flex-col justify-end p-6 sm:p-10">
           <div className="max-w-2xl">
-            <h1 className="font-[family-name:var(--font-display)] text-4xl font-bold tracking-tight text-white [text-wrap:balance] sm:text-5xl">
+            <h1 className="font-[family-name:var(--font-display)] text-4xl font-bold leading-tight tracking-normal text-white [text-wrap:balance] sm:text-5xl">
               Every ball, every fan, the exact second it happens
             </h1>
             <p className="mt-2.5 max-w-xl text-sm leading-relaxed text-slate-200 sm:text-base">
@@ -72,11 +72,11 @@ export function MatchListPage() {
 
       {/* Live Match Directory */}
       <section className="mt-8" aria-label="Live matches">
-        <div className="flex items-baseline justify-between border-b border-slate-200 pb-3">
-          <h2 className="font-[family-name:var(--font-display)] text-2xl font-bold tracking-tight text-slate-950">
+        <div className="flex items-baseline justify-between border-b border-white/10 pb-3">
+          <h2 className="font-[family-name:var(--font-display)] text-2xl font-bold tracking-normal text-white">
             Live now
           </h2>
-          <span className="text-xs font-medium text-slate-500 tabular-nums">
+          <span className="text-xs font-medium text-slate-400 tabular-nums">
             {matches.length} active {matches.length === 1 ? 'match' : 'matches'}
           </span>
         </div>
@@ -99,41 +99,41 @@ export function MatchListPage() {
                 return (
                   <article
                     key={m.id}
-                    className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6 transition-shadow hover:shadow-md md:col-span-2 lg:col-span-2"
+                    className="glass-card flex flex-col justify-between p-6 transition-transform duration-150 hover:-translate-y-0.5 md:col-span-2 lg:col-span-2"
                   >
                     <div>
-                      <div className="flex items-center gap-2 text-xs text-slate-500">
-                        <span className="font-semibold text-emerald-700">Live</span>
+                      <div className="flex items-center gap-2 text-xs text-slate-300">
+                        <span className="font-semibold text-emerald-400">Live</span>
                         <span aria-hidden="true">·</span>
                         <span>{m.oversPerInnings}-over demo format</span>
                         <span aria-hidden="true">·</span>
                         <span className="tabular-nums">Cycle {m.cycle}</span>
                       </div>
 
-                      <h3 className="mt-2 font-[family-name:var(--font-display)] text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl">
+                      <h3 className="mt-2 font-[family-name:var(--font-display)] text-2xl font-bold tracking-normal text-white sm:text-3xl">
                         {batting} <span className="font-normal text-slate-400">vs</span> {bowling}
                       </h3>
 
-                      <div className="mt-5 flex flex-wrap items-baseline gap-x-6 gap-y-2 border-t border-slate-100 pt-4">
-                        <div className="font-[family-name:var(--font-display)] text-4xl font-bold text-slate-950 tabular-nums">
+                      <div className="skeuo-readout mt-5 flex flex-wrap items-baseline gap-x-6 gap-y-2 px-4 py-3.5">
+                        <div className="font-[family-name:var(--font-mono)] text-3xl font-bold text-white tabular-nums">
                           {m.scoreboard ? `${m.scoreboard.runs}/${m.scoreboard.wickets}` : '0/0'}
                         </div>
-                        <div className="font-[family-name:var(--font-mono)] text-sm text-slate-600 tabular-nums">
+                        <div className="font-[family-name:var(--font-mono)] text-sm text-slate-300 tabular-nums">
                           {m.scoreboard ? m.scoreboard.overs : '0.0'} / {m.oversPerInnings}.0 ov
                         </div>
-                        <div className="font-[family-name:var(--font-mono)] text-sm text-slate-500 tabular-nums">
+                        <div className="font-[family-name:var(--font-mono)] text-sm text-emerald-300 tabular-nums">
                           CRR {m.scoreboard ? m.scoreboard.runRate.toFixed(2) : '0.00'}
                         </div>
                       </div>
                     </div>
 
                     <div className="mt-6 flex items-center justify-between gap-4">
-                      <span className="text-xs text-slate-500 tabular-nums">
+                      <span className="text-xs text-slate-400 tabular-nums">
                         Ball seq #{m.lastSeq} · Open pick: Inn {m.predictionTarget.innings}, Over {m.predictionTarget.over + 1}
                       </span>
                       <Link
                         to={`/match/${encodeURIComponent(m.id)}`}
-                        className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-emerald-700 px-5 text-xs font-semibold text-white transition-colors hover:bg-emerald-800 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+                        className="skeuo-btn-primary inline-flex min-h-[44px] items-center gap-2 px-5 text-xs font-semibold whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400"
                       >
                         Watch live
                         <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -144,16 +144,16 @@ export function MatchListPage() {
               })}
 
               {/* Concise feature overview card filling desktop 3-col balance */}
-              <aside className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-slate-50/70 p-6">
+              <aside className="glass-card flex flex-col justify-between p-6">
                 <div>
-                  <h3 className="text-sm font-semibold text-slate-900">Built for match day</h3>
-                  <ul className="mt-3 space-y-2.5 text-sm leading-relaxed text-slate-600">
+                  <h3 className="text-sm font-semibold text-white">Built for match day</h3>
+                  <ul className="mt-3 space-y-2.5 text-sm leading-relaxed text-slate-300">
                     <li>Sub-second WebSocket updates with ordered replay if your signal drops.</li>
                     <li>Predict run buckets before every over to climb the live leaderboard.</li>
                     <li>Moderated fan chat and grounded match Q&A backed strictly by recorded data.</li>
                   </ul>
                 </div>
-                <p className="mt-6 text-xs text-slate-500">
+                <p className="mt-6 text-xs text-slate-400">
                   Demo match loops continuously with a new delivery every{' '}
                   {Number((SIM_DEFAULT_INTERVAL_MS / 1000).toFixed(1))} seconds.
                 </p>

@@ -107,7 +107,7 @@ export function MatchPage({
       <div className="mb-3">
         <Link
           to="/"
-          className="inline-flex min-h-[36px] items-center gap-1 text-xs font-medium text-slate-600 transition-colors hover:text-slate-950"
+          className="inline-flex min-h-[36px] items-center gap-1 text-xs font-medium text-slate-300 transition-colors hover:text-white"
         >
           <ChevronLeft className="h-4 w-4" aria-hidden="true" />
           All matches
@@ -117,7 +117,7 @@ export function MatchPage({
       {live.loading ? (
         <LoadingState label="Connecting to live match..." />
       ) : live.error || !live.match ? (
-        <div className="rounded-2xl border border-slate-200 bg-white">
+        <div className="glass-card">
           <ErrorState message={live.error ?? 'Match not found.'} onRetry={() => void live.retry()} />
         </div>
       ) : (
@@ -139,7 +139,7 @@ export function MatchPage({
                 <div
                   role="tablist"
                   aria-label="Match panels"
-                  className="grid grid-cols-4 gap-1 rounded-xl bg-slate-200/70 p-1"
+                  className="skeuo-well grid grid-cols-4 gap-1.5 p-1.5"
                 >
                   {SIDE_TABS.map((tab) => {
                     const active = sideTab === tab.id;
@@ -155,10 +155,10 @@ export function MatchPage({
                             setSideTab(id as SideTab)
                           )
                         }
-                        className={`min-h-[40px] rounded-lg px-2 text-xs font-semibold transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 ${
+                        className={`min-h-[40px] px-2 text-xs font-semibold transition-all duration-150 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400 ${
                           active
-                            ? 'bg-white text-slate-950 shadow-sm'
-                            : 'text-slate-600 hover:text-slate-950'
+                            ? 'skeuo-tab-active'
+                            : 'rounded-[13px] text-slate-300 hover:text-white'
                         }`}
                       >
                         {tab.label}
@@ -174,7 +174,7 @@ export function MatchPage({
               <div
                 role="tablist"
                 aria-label="Match sections"
-                className="grid grid-cols-5 gap-1 rounded-xl bg-slate-200/70 p-1"
+                className="skeuo-well grid grid-cols-5 gap-1 p-1.5"
               >
                 {MOBILE_TABS.map((tab) => {
                   const Icon = tab.icon;
@@ -191,8 +191,8 @@ export function MatchPage({
                           setMobileTab(id as MobileTab)
                         )
                       }
-                      className={`flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-lg px-1 py-1.5 text-[11px] font-semibold transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 ${
-                        active ? 'bg-white text-slate-950 shadow-sm' : 'text-slate-600 hover:text-slate-950'
+                      className={`flex min-h-[48px] flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[11px] font-semibold transition-all duration-150 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400 ${
+                        active ? 'skeuo-tab-active' : 'rounded-[13px] text-slate-300 hover:text-white'
                       }`}
                     >
                       <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { User } from './shared/types';
 import { setAuthToken } from './lib/api';
 import { RouterProvider, useRouter } from './lib/router';
+import { ThemeProvider } from './lib/theme';
 import { Header } from './components/Header';
 import { AuthPage } from './pages/AuthPage';
 import { MatchListPage } from './pages/MatchListPage';
@@ -30,7 +31,7 @@ function AppShell() {
   }
 
   return (
-    <div className="min-h-screen bg-[#F7F8FA] text-slate-900">
+    <div className="min-h-screen bg-transparent">
       <Header user={user} onLogout={handleLogout} />
       {view}
     </div>
@@ -39,8 +40,10 @@ function AppShell() {
 
 export default function App() {
   return (
-    <RouterProvider>
-      <AppShell />
-    </RouterProvider>
+    <ThemeProvider>
+      <RouterProvider>
+        <AppShell />
+      </RouterProvider>
+    </ThemeProvider>
   );
 }
