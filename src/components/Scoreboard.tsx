@@ -167,7 +167,7 @@ export function Scoreboard({
           <div
             ref={overStripRef}
             aria-label="Current over deliveries"
-            className="flex min-w-0 flex-1 flex-nowrap items-center gap-2 overflow-x-auto pb-1 -mb-1 [scrollbar-width:thin] [scrollbar-color:#334155_transparent]"
+            className="flex min-w-0 flex-1 flex-nowrap items-center gap-2 overflow-x-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
           >
             {currentOverBalls.map((b) => (
               <span
