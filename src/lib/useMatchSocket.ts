@@ -179,13 +179,33 @@ const initialState: MatchLiveState = {
   lastOverScoredAt: 0,
 };
 
+const RECONNECT_STATUS_BUFFER_MS = 3500;
+
 export function useMatchSocket(matchId: string) {
   const [state, dispatch] = useReducer(reducer, initialState);
   const lastSeqRef = useRef<number>(0);
+  const statusRef = useRef<ConnectionStatus>('connecting');
   const retryCountRef = useRef<number>(0);
   const socketRef = useRef<WebSocket | null>(null);
   const reconnectTimerRef = useRef<number | null>(null);
+  const statusBufferTimerRef = useRef<number | null>(null);
   const unmountedRef = useRef<boolean>(false);
+
+  const clearStatusBuffer = useCallback(() => {
+    if (statusBufferTimerRef.current !== null) {
+      window.clearTimeout(statusBufferTimerRef.current);
+      statusBufferTimerRef.current = null;
+    }
+  }, []);
+
+  const setStatus = useCallback(
+    (next: ConnectionStatus) => {
+      if (statusRef.current === next) return;
+      statusRef.current = next;
+      dispatch({ type: 'STATUS', status: next });
+    },
+    []
+  );
 
   useEffect(() => {
     lastSeqRef.current = state.lastSeq;
@@ -208,8 +228,19 @@ export function useMatchSocket(matchId: string) {
   const connect = useCallback(
     (since: number) => {
       if (unmountedRef.current) return;
+
+      if (reconnectTimerRef.current !== null) {
+        window.clearTimeout(reconnectTimerRef.current);
+        reconnectTimerRef.current = null;
+      }
+
       if (socketRef.current) {
-        socketRef.current.close();
+        const prev = socketRef.current;
+        prev.onopen = null;
+        prev.onmessage = null;
+        prev.onclose = null;
+        prev.onerror = null;
+        prev.close();
         socketRef.current = null;
       }
 
@@ -219,13 +250,14 @@ export function useMatchSocket(matchId: string) {
       socketRef.current = ws;
 
       ws.onopen = () => {
-        if (unmountedRef.current) return;
+        if (unmountedRef.current || socketRef.current !== ws) return;
         retryCountRef.current = 0;
-        dispatch({ type: 'STATUS', status: 'live' });
+        clearStatusBuffer();
+        setStatus('live');
       };
 
       ws.onmessage = (event) => {
-        if (unmountedRef.current) return;
+        if (unmountedRef.current || socketRef.current !== ws) return;
         let msg: WsServerMessage;
         try {
           msg = JSON.parse(event.data as string) as WsServerMessage;
@@ -260,31 +292,48 @@ export function useMatchSocket(matchId: string) {
       };
 
       ws.onclose = () => {
-        if (unmountedRef.current) return;
+        if (unmountedRef.current || socketRef.current !== ws) return;
+        socketRef.current = null;
+
         if (!navigator.onLine) {
-          dispatch({ type: 'STATUS', status: 'offline' });
+          clearStatusBuffer();
+          setStatus('offline');
+        } else if (statusRef.current === 'live') {
+          // Hold "Live" briefly so transient drops that reconnect quickly do not flicker.
+          if (statusBufferTimerRef.current === null) {
+            statusBufferTimerRef.current = window.setTimeout(() => {
+              statusBufferTimerRef.current = null;
+              if (!unmountedRef.current && socketRef.current?.readyState !== WebSocket.OPEN) {
+                setStatus(navigator.onLine ? 'reconnecting' : 'offline');
+              }
+            }, RECONNECT_STATUS_BUFFER_MS);
+          }
         } else {
-          dispatch({ type: 'STATUS', status: 'reconnecting' });
+          setStatus('reconnecting');
         }
+
         // Exponential backoff 500ms -> 10s cap with full jitter
         const base = Math.min(10_000, 500 * Math.pow(2, retryCountRef.current));
         const delay = Math.round(Math.random() * base) + 250;
         retryCountRef.current += 1;
         reconnectTimerRef.current = window.setTimeout(() => {
+          reconnectTimerRef.current = null;
           connect(lastSeqRef.current);
         }, delay);
       };
 
       ws.onerror = () => {
+        if (socketRef.current !== ws) return;
         ws.close();
       };
     },
-    [backfillGap, matchId]
+    [backfillGap, clearStatusBuffer, matchId, setStatus]
   );
 
   const loadInitial = useCallback(async () => {
+    clearStatusBuffer();
     dispatch({ type: 'LOAD_START' });
-    dispatch({ type: 'STATUS', status: 'connecting' });
+    setStatus('connecting');
     try {
       const [matchRes, ballsRes, boardRes, chatRes] = await Promise.all([
         api.getMatch(matchId),
@@ -316,20 +365,23 @@ export function useMatchSocket(matchId: string) {
         type: 'LOAD_ERROR',
         message: err instanceof Error ? err.message : 'Unable to load match data.',
       });
-      dispatch({ type: 'STATUS', status: 'offline' });
+      setStatus('offline');
     }
-  }, [connect, matchId]);
+  }, [clearStatusBuffer, connect, matchId, setStatus]);
 
   useEffect(() => {
     unmountedRef.current = false;
     void loadInitial();
 
     const onOnline = () => {
-      dispatch({ type: 'STATUS', status: 'reconnecting' });
+      if (statusRef.current !== 'live') {
+        setStatus('reconnecting');
+      }
       connect(lastSeqRef.current);
     };
     const onOffline = () => {
-      dispatch({ type: 'STATUS', status: 'offline' });
+      clearStatusBuffer();
+      setStatus('offline');
     };
 
     window.addEventListener('online', onOnline);
@@ -339,13 +391,22 @@ export function useMatchSocket(matchId: string) {
       unmountedRef.current = true;
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
-      if (reconnectTimerRef.current) window.clearTimeout(reconnectTimerRef.current);
+      clearStatusBuffer();
+      if (reconnectTimerRef.current !== null) {
+        window.clearTimeout(reconnectTimerRef.current);
+        reconnectTimerRef.current = null;
+      }
       if (socketRef.current) {
-        socketRef.current.close();
+        const prev = socketRef.current;
+        prev.onopen = null;
+        prev.onmessage = null;
+        prev.onclose = null;
+        prev.onerror = null;
+        prev.close();
         socketRef.current = null;
       }
     };
-  }, [connect, loadInitial]);
+  }, [clearStatusBuffer, connect, loadInitial, setStatus]);
 
   return {
     ...state,
