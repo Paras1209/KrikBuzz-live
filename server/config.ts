@@ -20,6 +20,7 @@ export interface ServerConfig {
   adminPassword: string | null;
   corsOrigins: string[];
   geminiApiKey: string | null;
+  geminiModel: string;
   commentaryTimeoutMs: number;
   moderationTimeoutMs: number;
   askTimeoutMs: number;
@@ -86,6 +87,7 @@ export function loadConfig(): ServerConfig {
   const adminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase() || null;
   const adminPassword = process.env.ADMIN_PASSWORD || null;
   const geminiApiKey = process.env.GEMINI_API_KEY?.trim() || null;
+  const geminiModel = process.env.GEMINI_MODEL?.trim() || 'gemini-3.5-flash-lite';
 
   return {
     port,
@@ -96,6 +98,7 @@ export function loadConfig(): ServerConfig {
     adminPassword,
     corsOrigins,
     geminiApiKey,
+    geminiModel,
     commentaryTimeoutMs: parseIntInRange(
       'COMMENTARY_TIMEOUT_MS',
       process.env.COMMENTARY_TIMEOUT_MS,

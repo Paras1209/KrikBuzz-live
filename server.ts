@@ -28,7 +28,7 @@ async function bootstrap() {
   const dbCtx = initDatabase(config);
   const pubsub = new InMemoryPubSub();
   const rateLimiter = new InMemoryRateLimiter();
-  const llm = new GeminiLlmClient(config.geminiApiKey);
+  const llm = new GeminiLlmClient(config.geminiApiKey, config.geminiModel);
 
   const authService = new AuthService(dbCtx, config);
   const ballService = new BallService(dbCtx, pubsub);
@@ -195,6 +195,7 @@ async function bootstrap() {
         simEnabled: config.simEnabled,
         simIntervalMs: config.simBallIntervalMs,
         llmEnabled: llm.isEnabled(),
+        llmModel: llm.getModel(),
       })
     );
   });

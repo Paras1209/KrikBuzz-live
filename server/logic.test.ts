@@ -2,7 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { OVER_LEGAL_BALLS, SIM_DEFAULT_OVERS, TEAM_A_PLAYERS } from '../src/shared/constants';
 import { isValidDelivery } from '../src/shared/domain';
-import { classifyQuestionRules } from './ai/ask';
+import { AskService, classifyQuestionRules, mentionsUnknownPlayer } from './ai/ask';
+import { BallService } from './ballService';
+import { loadConfig } from './config';
+import { initDatabase } from './db';
+import { PredictionService } from './predictions';
+import { InMemoryPubSub } from './pubsub';
+import { InMemoryRateLimiter } from './rateLimiter';
 import { generateDelivery } from './simulator';
 
 test('generateDelivery never emits an invalid delivery over 2000 draws', () => {
@@ -53,4 +59,77 @@ test('classifyQuestionRules maps supported intents accurately and refuses unsafe
     'UNSUPPORTED'
   );
   assert.equal(classifyQuestionRules('what is the weather in Mumbai?').intent, 'UNSUPPORTED');
+
+  // Unknown players must be refused instead of falling back to score/team totals
+  assert.equal(mentionsUnknownPlayer('How many runs did Virat Kohli score?'), true);
+  assert.equal(classifyQuestionRules('How many runs did Virat Kohli score?').intent, 'UNSUPPORTED');
+  assert.equal(classifyQuestionRules('How many sixes did Rohit Sharma hit?').intent, 'UNSUPPORTED');
+  assert.equal(classifyQuestionRules("What is Steve Smith's score?").intent, 'UNSUPPORTED');
+  assert.equal(classifyQuestionRules('how many runs in over 0?').intent, 'UNSUPPORTED');
+
+  // Valid team/over/passive questions must NOT trigger unknown-player refusal
+  assert.equal(mentionsUnknownPlayer('how many runs did the team score?'), false);
+  assert.equal(mentionsUnknownPlayer('how many runs has Kavya Rao scored?'), false);
+  assert.equal(mentionsUnknownPlayer('How many sixes have been hit?'), false);
+  assert.equal(classifyQuestionRules('How many sixes have been hit?').intent, 'BOUNDARIES');
+  assert.equal(classifyQuestionRules('How many fours have been scored?').intent, 'BOUNDARIES');
+  assert.equal(classifyQuestionRules('runs in over 1 of innings 1?').intent, 'OVER_RUNS');
+  assert.equal(classifyQuestionRules('runs in over 1 of innings 1?').over, 1);
+  assert.equal(classifyQuestionRules('runs in over 1 of innings 1?').innings, 1);
+});
+
+test('AskService maps 1-based over queries to 0-based over_num and refuses unknown players even when LLM misclassifies', async () => {
+  const cfg = { ...loadConfig(), dbPath: ':memory:' };
+  const dbCtx = initDatabase(cfg);
+  const pubsub = new InMemoryPubSub();
+  const ballService = new BallService(dbCtx, pubsub);
+  const predictionService = new PredictionService(dbCtx, ballService);
+  const rateLimiter = new InMemoryRateLimiter();
+
+  // Stub LLM that would wrongly classify unknown players as CURRENT_SCORE if guards failed
+  const misbehavingLlm: import('./ai/llmClient').LlmClient = {
+    isEnabled: () => true,
+    generateText: async () => {
+      throw new Error('use template');
+    },
+    generateJson: async <T,>() => ({ intent: 'CURRENT_SCORE' }) as T,
+  };
+
+  const ask = new AskService(dbCtx, ballService, predictionService, rateLimiter, misbehavingLlm, 5000);
+  const matchId = 'demo';
+
+  // Over 1 (over_num = 0): 4 runs; Over 2 (over_num = 1): 1 run
+  for (let i = 0; i < 6; i++) {
+    await ballService.appendBall(matchId, {
+      batter: 'Aarav Mehta',
+      bowler: 'Diya Kapoor',
+      runsBat: i === 0 ? 4 : 0,
+      extras: { type: null, runs: 0 },
+      wicket: null,
+    });
+  }
+  await ballService.appendBall(matchId, {
+    batter: 'Aarav Mehta',
+    bowler: 'Diya Kapoor',
+    runsBat: 1,
+    extras: { type: null, runs: 0 },
+    wicket: null,
+  });
+
+  const over1 = await ask.answer('u1', matchId, 'How many runs in over 1?');
+  assert.equal(over1.refused, false);
+  assert.equal(over1.answer, 'In over 1 of innings 1, 4 runs were scored.');
+
+  const over2 = await ask.answer('u1', matchId, 'How many runs in over 2?');
+  assert.equal(over2.refused, false);
+  assert.equal(over2.answer, 'In over 2 of innings 1, 1 run was scored.');
+
+  const unknownPlayer = await ask.answer('u1', matchId, 'How many runs did Virat Kohli score?');
+  assert.equal(unknownPlayer.refused, true);
+
+  const sixes = await ask.answer('u1', matchId, 'How many sixes?');
+  assert.equal(sixes.refused, false);
+  assert.equal(sixes.answer, '0 sixes have been hit in this cycle.');
+
+  dbCtx.db.close();
 });

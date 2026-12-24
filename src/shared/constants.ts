@@ -46,8 +46,8 @@ export const MAX_BODY_BYTES = 10 * 1024; // 10 KB
 
 export const WS_MAX_BUFFERED_BYTES = 1024 * 1024; // 1 MB backpressure limit
 
-export const COMMENTARY_TIMEOUT_MS = 4000;
-export const MODERATION_TIMEOUT_MS = 2000;
+export const COMMENTARY_TIMEOUT_MS = 6000;
+export const MODERATION_TIMEOUT_MS = 4000;
 export const ASK_TIMEOUT_MS = 8000;
 
 export const DEMO_MATCH_ID: string = MATCH_CONFIG.demoMatchId;

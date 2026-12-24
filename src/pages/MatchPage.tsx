@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Activity,
   ChevronLeft,
@@ -62,21 +62,33 @@ export function MatchPage({
   const isDesktop = useIsDesktop();
   const [mobileTab, setMobileTab] = useState<MobileTab>('feed');
   const [sideTab, setSideTab] = useState<SideTab>('predict');
+  const sideTabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const mobileTabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
   function handleTabKeyDown(
     e: React.KeyboardEvent,
     tabs: Array<{ id: string }>,
     current: string,
-    select: (id: string) => void
+    select: (id: string) => void,
+    refs: React.MutableRefObject<Record<string, HTMLButtonElement | null>>
   ) {
     const idx = tabs.findIndex((t) => t.id === current);
     if (idx === -1) return;
+    let nextIdx = -1;
     if (e.key === 'ArrowRight') {
-      e.preventDefault();
-      select(tabs[(idx + 1) % tabs.length].id);
+      nextIdx = (idx + 1) % tabs.length;
     } else if (e.key === 'ArrowLeft') {
+      nextIdx = (idx - 1 + tabs.length) % tabs.length;
+    } else if (e.key === 'Home') {
+      nextIdx = 0;
+    } else if (e.key === 'End') {
+      nextIdx = tabs.length - 1;
+    }
+    if (nextIdx !== -1) {
       e.preventDefault();
-      select(tabs[(idx - 1 + tabs.length) % tabs.length].id);
+      const nextId = tabs[nextIdx].id;
+      select(nextId);
+      refs.current[nextId]?.focus();
     }
   }
 
@@ -146,13 +158,23 @@ export function MatchPage({
                     return (
                       <button
                         key={tab.id}
+                        ref={(el) => {
+                          sideTabRefs.current[tab.id] = el;
+                        }}
+                        id={`side-tab-${tab.id}`}
                         type="button"
                         role="tab"
                         aria-selected={active}
+                        aria-controls={`side-panel-${tab.id}`}
+                        tabIndex={active ? 0 : -1}
                         onClick={() => setSideTab(tab.id)}
                         onKeyDown={(e) =>
-                          handleTabKeyDown(e, SIDE_TABS, sideTab, (id) =>
-                            setSideTab(id as SideTab)
+                          handleTabKeyDown(
+                            e,
+                            SIDE_TABS,
+                            sideTab,
+                            (id) => setSideTab(id as SideTab),
+                            sideTabRefs
                           )
                         }
                         className={`min-h-[40px] px-2 text-xs font-semibold transition-all duration-150 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400 ${
@@ -166,7 +188,15 @@ export function MatchPage({
                     );
                   })}
                 </div>
-                {renderSideContent(sideTab)}
+                <div
+                  role="tabpanel"
+                  id={`side-panel-${sideTab}`}
+                  aria-labelledby={`side-tab-${sideTab}`}
+                  tabIndex={0}
+                  className="focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400"
+                >
+                  {renderSideContent(sideTab)}
+                </div>
               </div>
             </div>
           ) : (
@@ -182,13 +212,23 @@ export function MatchPage({
                   return (
                     <button
                       key={tab.id}
+                      ref={(el) => {
+                        mobileTabRefs.current[tab.id] = el;
+                      }}
+                      id={`mobile-tab-${tab.id}`}
                       type="button"
                       role="tab"
                       aria-selected={active}
+                      aria-controls={`mobile-panel-${tab.id}`}
+                      tabIndex={active ? 0 : -1}
                       onClick={() => setMobileTab(tab.id)}
                       onKeyDown={(e) =>
-                        handleTabKeyDown(e, MOBILE_TABS, mobileTab, (id) =>
-                          setMobileTab(id as MobileTab)
+                        handleTabKeyDown(
+                          e,
+                          MOBILE_TABS,
+                          mobileTab,
+                          (id) => setMobileTab(id as MobileTab),
+                          mobileTabRefs
                         )
                       }
                       className={`flex min-h-[48px] flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[11px] font-semibold transition-all duration-150 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400 ${
@@ -202,11 +242,19 @@ export function MatchPage({
                 })}
               </div>
 
-              {mobileTab === 'feed' ? (
-                <BallFeed balls={live.balls} inningsSummaries={live.inningsSummaries} />
-              ) : (
-                renderSideContent(mobileTab)
-              )}
+              <div
+                role="tabpanel"
+                id={`mobile-panel-${mobileTab}`}
+                aria-labelledby={`mobile-tab-${mobileTab}`}
+                tabIndex={0}
+                className="focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400"
+              >
+                {mobileTab === 'feed' ? (
+                  <BallFeed balls={live.balls} inningsSummaries={live.inningsSummaries} />
+                ) : (
+                  renderSideContent(mobileTab)
+                )}
+              </div>
             </div>
           )}
         </div>
