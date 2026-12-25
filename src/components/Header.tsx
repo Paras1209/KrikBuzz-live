@@ -2,6 +2,7 @@ import { LogOut, Moon, Sun, User as UserIcon } from 'lucide-react';
 import type { User } from '../shared/types';
 import { Link, useRouter } from '../lib/router';
 import { useTheme } from '../lib/theme';
+import { PWAInstallButton } from './PWAInstallButton';
 
 export function Header({
   user,
@@ -52,8 +53,9 @@ export function Header({
           </Link>
         </nav>
 
-        {/* Zone 3: Theme toggle + primary action */}
-        <div className="flex items-center gap-2.5 shrink-0">
+        {/* Zone 3: Install + Theme toggle + primary action */}
+        <div className="flex items-center gap-2 shrink-0">
+          <PWAInstallButton />
           <button
             type="button"
             onClick={toggleTheme}

@@ -4,6 +4,7 @@ import { SIM_DEFAULT_INTERVAL_MS } from '../shared/constants';
 import type { MatchSummary } from '../shared/types';
 import { api } from '../lib/api';
 import { Link } from '../lib/router';
+import { loadCachedMatches, saveCachedMatches } from '../lib/offlineCache';
 import { EmptyState, ErrorState, LoadingState } from '../components/StateFeedback';
 
 const HERO_IMAGE = '/src/assets/images/cricket_stadium_hero_1797872553958.jpg';
@@ -13,6 +14,7 @@ export function MatchListPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [imgFailed, setImgFailed] = useState(false);
+  const [usingCached, setUsingCached] = useState(false);
 
   const loadMatches = useCallback(async () => {
     setLoading(true);
@@ -20,8 +22,17 @@ export function MatchListPage() {
     try {
       const res = await api.listMatches();
       setMatches(res.matches);
+      setUsingCached(false);
+      saveCachedMatches(res.matches);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to load matches.');
+      const cached = loadCachedMatches();
+      if (cached && cached.matches.length > 0) {
+        setMatches(cached.matches);
+        setUsingCached(true);
+        setError(null);
+      } else {
+        setError(err instanceof Error ? err.message : 'Unable to load matches.');
+      }
     } finally {
       setLoading(false);
     }
@@ -29,11 +40,15 @@ export function MatchListPage() {
 
   useEffect(() => {
     void loadMatches();
-    // Refresh summary score periodically on the match list page
     const interval = window.setInterval(() => {
+      if (!navigator.onLine) return;
       void api
         .listMatches()
-        .then((res) => setMatches(res.matches))
+        .then((res) => {
+          setMatches(res.matches);
+          setUsingCached(false);
+          saveCachedMatches(res.matches);
+        })
         .catch(() => {});
     }, 4000);
     return () => window.clearInterval(interval);
@@ -77,6 +92,7 @@ export function MatchListPage() {
             Live now
           </h2>
           <span className="text-xs font-medium text-slate-400 tabular-nums">
+            {usingCached ? 'Saved offline · ' : ''}
             {matches.length} active {matches.length === 1 ? 'match' : 'matches'}
           </span>
         </div>

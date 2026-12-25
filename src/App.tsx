@@ -4,6 +4,7 @@ import { setAuthToken } from './lib/api';
 import { RouterProvider, useRouter } from './lib/router';
 import { ThemeProvider } from './lib/theme';
 import { Header } from './components/Header';
+import { OfflineIndicator } from './components/OfflineIndicator';
 import { AuthPage } from './pages/AuthPage';
 import { MatchListPage } from './pages/MatchListPage';
 import { MatchPage } from './pages/MatchPage';
@@ -34,6 +35,7 @@ function AppShell() {
     <div className="min-h-screen bg-transparent">
       <Header user={user} onLogout={handleLogout} />
       {view}
+      <OfflineIndicator />
     </div>
   );
 }

@@ -10,6 +10,7 @@ import { PredictionService } from './predictions';
 import { InMemoryPubSub } from './pubsub';
 import { InMemoryRateLimiter } from './rateLimiter';
 import { generateDelivery } from './simulator';
+import { formatWicketNotification } from '../src/lib/useWicketNotifications';
 
 test('generateDelivery never emits an invalid delivery over 2000 draws', () => {
   let seed = 42;
@@ -132,4 +133,42 @@ test('AskService maps 1-based over queries to 0-based over_num and refuses unkno
   assert.equal(sixes.answer, '0 sixes have been hit in this cycle.');
 
   dbCtx.db.close();
+});
+
+test('formatWicketNotification creates concise title, body, and unique tag', () => {
+  const alert = formatWicketNotification({
+    type: 'ball',
+    matchId: 'demo',
+    seq: 42,
+    cycle: 3,
+    innings: 1,
+    over: 2,
+    ballInOver: 4,
+    ballLabel: '2.4',
+    legal: true,
+    batter: 'Aarav Mehta',
+    bowler: 'Diya Kapoor',
+    runsBat: 0,
+    extras: { type: null, runs: 0 },
+    wicket: { kind: 'run_out', playerOut: 'Aarav Mehta' },
+    totalRuns: 0,
+    scoreboard: {
+      innings: 1,
+      runs: 28,
+      wickets: 2,
+      legalBalls: 16,
+      overs: '2.4',
+      runRate: 10.5,
+      target: null,
+      inningsComplete: false,
+      matchComplete: false,
+    },
+    predictionTarget: { innings: 1, over: 3 },
+    commentary: null,
+    commentarySource: null,
+    ts: Date.now(),
+  });
+  assert.equal(alert.title, 'WICKET! Aarav Mehta (run out)');
+  assert.equal(alert.body, 'Diya Kapoor strikes at 2.4 · Score 28/2 (2.4 ov)');
+  assert.equal(alert.tag, 'wicket-demo-3-42');
 });

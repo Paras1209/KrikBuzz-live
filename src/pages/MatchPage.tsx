@@ -10,6 +10,7 @@ import {
 import type { User } from '../shared/types';
 import { Link } from '../lib/router';
 import { useMatchSocket } from '../lib/useMatchSocket';
+import { useWicketNotifications } from '../lib/useWicketNotifications';
 import { AskPanel } from '../components/AskPanel';
 import { BallFeed } from '../components/BallFeed';
 import { ChatPanel } from '../components/ChatPanel';
@@ -58,7 +59,8 @@ export function MatchPage({
   matchId: string;
   user: User | null;
 }) {
-  const live = useMatchSocket(matchId);
+  const wicketAlerts = useWicketNotifications();
+  const live = useMatchSocket(matchId, { onLiveBall: wicketAlerts.notifyIfWicket });
   const isDesktop = useIsDesktop();
   const [mobileTab, setMobileTab] = useState<MobileTab>('feed');
   const [sideTab, setSideTab] = useState<SideTab>('predict');
@@ -139,6 +141,14 @@ export function MatchPage({
             scoreboard={live.scoreboard}
             status={live.status}
             recentBalls={live.balls}
+            usingCachedData={live.usingCachedData}
+            cachedAt={live.cachedAt}
+            wicketAlert={wicketAlerts.latestAlert}
+            onDismissWicketAlert={wicketAlerts.dismissAlert}
+            alertsSupported={wicketAlerts.supported}
+            alertsEnabled={wicketAlerts.enabled}
+            alertsPermission={wicketAlerts.permission}
+            onToggleAlerts={() => void wicketAlerts.toggle()}
           />
 
           {isDesktop ? (

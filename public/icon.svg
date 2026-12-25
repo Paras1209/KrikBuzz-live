@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Krikbuzz Live">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f2537" />
+      <stop offset="55%" stop-color="#070b14" />
+      <stop offset="100%" stop-color="#091a16" />
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="38%" r="48%">
+      <stop offset="0%" stop-color="#10b981" stop-opacity="0.45" />
+      <stop offset="100%" stop-color="#10b981" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="ball" x1="25%" y1="15%" x2="80%" y2="90%">
+      <stop offset="0%" stop-color="#34d399" />
+      <stop offset="45%" stop-color="#059669" />
+      <stop offset="100%" stop-color="#064e3b" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="108" fill="url(#bg)" />
+  <rect width="512" height="512" rx="108" fill="url(#glow)" />
+  <circle cx="256" cy="256" r="142" fill="url(#ball)" stroke="#a7f3d0" stroke-opacity="0.45" stroke-width="6" />
+  <path d="M168 158 C215 220, 215 292, 168 354" fill="none" stroke="#fef3c7" stroke-width="14" stroke-linecap="round" stroke-dasharray="16 14" />
+  <path d="M344 158 C297 220, 297 292, 344 354" fill="none" stroke="#fef3c7" stroke-width="14" stroke-linecap="round" stroke-dasharray="16 14" />
+  <path d="M256 126 L256 386" fill="none" stroke="#ecfdf5" stroke-opacity="0.2" stroke-width="4" />
+  <circle cx="352" cy="140" r="24" fill="#fbbf24" stroke="#070b14" stroke-width="8" />
+</svg>

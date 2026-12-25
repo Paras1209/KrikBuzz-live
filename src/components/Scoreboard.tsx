@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react';
-import { Wifi, WifiOff } from 'lucide-react';
+import { Bell, BellOff, Wifi, WifiOff, X } from 'lucide-react';
 import type { Ball, MatchSummary, Scoreboard as ScoreboardData } from '../shared/types';
 import type { ConnectionStatus } from '../lib/useMatchSocket';
+import type { WicketAlertBanner } from '../lib/useWicketNotifications';
 
 function ballChipText(ball: Ball): string {
   if (ball.wicket) return 'W';
@@ -26,11 +27,27 @@ export function Scoreboard({
   scoreboard,
   status,
   recentBalls,
+  usingCachedData = false,
+  cachedAt = null,
+  wicketAlert = null,
+  onDismissWicketAlert,
+  alertsSupported = false,
+  alertsEnabled = false,
+  alertsPermission = 'default',
+  onToggleAlerts,
 }: {
   match: MatchSummary;
   scoreboard: ScoreboardData | null;
   status: ConnectionStatus;
   recentBalls: Ball[];
+  usingCachedData?: boolean;
+  cachedAt?: string | null;
+  wicketAlert?: WicketAlertBanner | null;
+  onDismissWicketAlert?: () => void;
+  alertsSupported?: boolean;
+  alertsEnabled?: boolean;
+  alertsPermission?: NotificationPermission | 'unsupported';
+  onToggleAlerts?: () => void;
 }) {
   const battingTeam = !scoreboard || scoreboard.innings === 1 ? match.teamA : match.teamB;
   const bowlingTeam = !scoreboard || scoreboard.innings === 1 ? match.teamB : match.teamA;
@@ -86,26 +103,94 @@ export function Scoreboard({
           </h1>
         </div>
 
-        {/* Real WebSocket connection state indicator */}
-        <div
-          className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 text-xs font-semibold"
-          role="status"
-          aria-live="polite"
-        >
-          {status === 'offline' ? (
-            <WifiOff className="h-3.5 w-3.5 text-rose-400" aria-hidden="true" />
-          ) : (
-            <span
-              className={`h-2.5 w-2.5 rounded-full shadow-[0_0_8px_currentColor] ${conn.dot} ${conn.text}`}
-              aria-hidden="true"
-            />
-          )}
-          <span className={conn.text}>{conn.label}</span>
-          {status === 'live' ? (
-            <Wifi className="sr-only" aria-hidden="true" />
+        <div className="flex items-center gap-2.5 shrink-0">
+          {alertsSupported && onToggleAlerts ? (
+            <button
+              type="button"
+              onClick={onToggleAlerts}
+              disabled={alertsPermission === 'denied'}
+              aria-pressed={alertsEnabled}
+              aria-label={
+                alertsPermission === 'denied'
+                  ? 'Wicket notifications blocked in browser settings'
+                  : alertsEnabled
+                  ? 'Disable wicket notifications'
+                  : 'Enable wicket notifications'
+              }
+              title={
+                alertsPermission === 'denied'
+                  ? 'Notifications blocked in browser settings'
+                  : alertsEnabled
+                  ? 'Wicket alerts on'
+                  : 'Notify me on wickets'
+              }
+              className={`skeuo-btn-secondary inline-flex h-8 items-center gap-1.5 px-2.5 text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400 disabled:opacity-50 ${
+                alertsEnabled ? 'text-emerald-300' : 'text-slate-300'
+              }`}
+            >
+              {alertsEnabled ? (
+                <Bell className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
+              ) : (
+                <BellOff className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+              )}
+              <span className="hidden sm:inline">
+                {alertsPermission === 'denied'
+                  ? 'Blocked'
+                  : alertsEnabled
+                  ? 'Alerts on'
+                  : 'Wicket alerts'}
+              </span>
+            </button>
           ) : null}
+
+          {/* Real WebSocket connection state indicator */}
+          <div
+            className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 text-xs font-semibold"
+            role="status"
+            aria-live="polite"
+          >
+            {status === 'offline' ? (
+              <WifiOff className="h-3.5 w-3.5 text-rose-400" aria-hidden="true" />
+            ) : (
+              <span
+                className={`h-2.5 w-2.5 rounded-full shadow-[0_0_8px_currentColor] ${conn.dot} ${conn.text}`}
+                aria-hidden="true"
+              />
+            )}
+            <span className={conn.text}>
+              {usingCachedData && cachedAt
+                ? `Saved ${new Date(cachedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+                : conn.label}
+            </span>
+            {status === 'live' ? (
+              <Wifi className="sr-only" aria-hidden="true" />
+            ) : null}
+          </div>
         </div>
       </div>
+
+      {wicketAlert ? (
+        <div
+          role="alert"
+          aria-live="assertive"
+          className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-rose-400/50 bg-rose-950/75 px-4 py-2.5 text-rose-100 shadow-lg backdrop-blur-sm"
+        >
+          <div className="min-w-0">
+            <p className="text-sm font-bold tracking-wide text-rose-200">{wicketAlert.title}</p>
+            <p className="truncate text-xs text-rose-100/90">{wicketAlert.body}</p>
+          </div>
+          {onDismissWicketAlert ? (
+            <button
+              type="button"
+              onClick={onDismissWicketAlert}
+              aria-label="Dismiss wicket alert"
+              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-rose-300/30 text-rose-100 transition-colors hover:bg-rose-900/60"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          ) : null}
+        </div>
+      ) : null}
 
       {/* Recessed skeuomorphic scoreboard readout trough */}
       <div

@@ -170,7 +170,26 @@ async function bootstrap() {
   if (config.nodeEnv !== 'production') {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true, hmr: false },
+      server: {
+        middlewareMode: true,
+        hmr: false,
+        ws: false,
+      },
+      plugins: [
+        {
+          name: 'disable-vite-client-ws',
+          enforce: 'post',
+          transform(code, id) {
+            if (id.includes('vite/dist/client/client.mjs') || id.endsWith('/@vite/client')) {
+              return code
+                .replaceAll('await wsTransport.connect(handlers);', '/* Vite HMR WS disabled */')
+                .replace('wsTransport.send(data);', '/* Vite HMR send disabled */')
+                .replace('await wsTransport.disconnect();', '/* Vite HMR disconnect disabled */');
+            }
+            return null;
+          },
+        },
+      ],
       appType: 'spa',
     });
     app.use(vite.middlewares);

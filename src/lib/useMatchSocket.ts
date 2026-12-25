@@ -9,7 +9,8 @@ import type {
   Scoreboard,
   WsServerMessage,
 } from '../shared/types';
-import { api } from './api';
+import { api, ApiClientError } from './api';
+import { loadScorecardSnapshot, saveScorecardSnapshot } from './offlineCache';
 
 export type ConnectionStatus = 'connecting' | 'live' | 'reconnecting' | 'offline';
 
@@ -26,6 +27,8 @@ interface MatchLiveState {
   chatMessages: ChatMessage[];
   inningsSummaries: InningsSummary[];
   lastOverScoredAt: number;
+  usingCachedData: boolean;
+  cachedAt: string | null;
 }
 
 type Action =
@@ -38,6 +41,8 @@ type Action =
       leaderboard: LeaderboardEntry[];
       chatMessages: ChatMessage[];
       inningsSummaries: InningsSummary[];
+      usingCachedData?: boolean;
+      cachedAt?: string | null;
     }
   | { type: 'STATUS'; status: ConnectionStatus }
   | { type: 'BALL'; ball: Ball }
@@ -94,6 +99,8 @@ function reducer(state: MatchLiveState, action: Action): MatchLiveState {
         leaderboard: action.leaderboard,
         chatMessages: action.chatMessages,
         inningsSummaries: action.inningsSummaries,
+        usingCachedData: action.usingCachedData ?? false,
+        cachedAt: action.cachedAt ?? null,
       };
     }
     case 'STATUS':
@@ -122,6 +129,7 @@ function reducer(state: MatchLiveState, action: Action): MatchLiveState {
               predictionTarget: latest.predictionTarget,
             }
           : state.match,
+        usingCachedData: false,
       };
     }
     case 'BACKFILL': {
@@ -192,20 +200,34 @@ const initialState: MatchLiveState = {
   chatMessages: [],
   inningsSummaries: [],
   lastOverScoredAt: 0,
+  usingCachedData: false,
+  cachedAt: null,
 };
 
 const RECONNECT_STATUS_BUFFER_MS = 3500;
+const SNAPSHOT_THROTTLE_MS = 1500;
 
-export function useMatchSocket(matchId: string) {
+export function useMatchSocket(
+  matchId: string,
+  options?: { onLiveBall?: (ball: Ball) => void }
+) {
   const [state, dispatch] = useReducer(reducer, initialState);
   const lastSeqRef = useRef<number>(0);
+  const initialSeqRef = useRef<number>(0);
+  const hasInitializedRef = useRef<boolean>(false);
+  const onLiveBallRef = useRef(options?.onLiveBall);
   const statusRef = useRef<ConnectionStatus>('connecting');
   const retryCountRef = useRef<number>(0);
   const socketRef = useRef<WebSocket | null>(null);
   const reconnectTimerRef = useRef<number | null>(null);
   const statusBufferTimerRef = useRef<number | null>(null);
+  const lastSaveAtRef = useRef<number>(0);
   const unmountedRef = useRef<boolean>(false);
   const loadIdRef = useRef<number>(0);
+
+  useEffect(() => {
+    onLiveBallRef.current = options?.onLiveBall;
+  }, [options?.onLiveBall]);
 
   const clearStatusBuffer = useCallback(() => {
     if (statusBufferTimerRef.current !== null) {
@@ -226,6 +248,39 @@ export function useMatchSocket(matchId: string) {
   useEffect(() => {
     lastSeqRef.current = state.lastSeq;
   }, [state.lastSeq]);
+
+  // Throttled offline snapshot persistence (immediate on wicket/over change or initial load)
+  useEffect(() => {
+    if (!state.match || state.usingCachedData) return;
+    const latest = state.balls.length > 0 ? state.balls[state.balls.length - 1] : null;
+    const now = Date.now();
+    const force =
+      !hasInitializedRef.current ||
+      Boolean(latest?.wicket) ||
+      (latest !== null && latest.ballInOver === 0 && latest.legal);
+    if (!force && now - lastSaveAtRef.current < SNAPSHOT_THROTTLE_MS) return;
+    lastSaveAtRef.current = now;
+    saveScorecardSnapshot({
+      matchId,
+      match: state.match,
+      scoreboard: state.scoreboard,
+      predictionTarget: state.predictionTarget,
+      balls: state.balls,
+      inningsSummaries: state.inningsSummaries,
+      leaderboard: state.leaderboard,
+      lastSeq: state.lastSeq,
+    });
+  }, [
+    matchId,
+    state.balls,
+    state.inningsSummaries,
+    state.lastSeq,
+    state.leaderboard,
+    state.match,
+    state.predictionTarget,
+    state.scoreboard,
+    state.usingCachedData,
+  ]);
 
   const backfillGap = useCallback(
     async (since: number) => {
@@ -282,6 +337,10 @@ export function useMatchSocket(matchId: string) {
         }
 
         if (msg.type === 'ball') {
+          const isNewLive =
+            hasInitializedRef.current &&
+            msg.seq > initialSeqRef.current &&
+            msg.seq > lastSeqRef.current;
           if (lastSeqRef.current > 0 && msg.seq > lastSeqRef.current + 1) {
             void backfillGap(lastSeqRef.current);
           }
@@ -289,6 +348,9 @@ export function useMatchSocket(matchId: string) {
             lastSeqRef.current = msg.seq;
           }
           dispatch({ type: 'BALL', ball: msg });
+          if (isNewLive) {
+            onLiveBallRef.current?.(msg);
+          }
         } else if (msg.type === 'commentary') {
           dispatch({
             type: 'COMMENTARY',
@@ -370,6 +432,26 @@ export function useMatchSocket(matchId: string) {
       const startSeq =
         recentBalls.length > 0 ? recentBalls[recentBalls.length - 1].seq : matchRes.match.lastSeq;
       lastSeqRef.current = startSeq;
+      initialSeqRef.current = startSeq;
+      hasInitializedRef.current = true;
+      lastSaveAtRef.current = Date.now();
+
+      saveScorecardSnapshot({
+        matchId,
+        match: matchRes.match,
+        scoreboard:
+          recentBalls.length > 0
+            ? recentBalls[recentBalls.length - 1].scoreboard
+            : matchRes.match.scoreboard,
+        predictionTarget:
+          recentBalls.length > 0
+            ? recentBalls[recentBalls.length - 1].predictionTarget
+            : matchRes.match.predictionTarget,
+        balls: recentBalls,
+        inningsSummaries: matchRes.inningsSummaries,
+        leaderboard: boardRes.leaderboard,
+        lastSeq: startSeq,
+      });
 
       dispatch({
         type: 'INIT',
@@ -378,11 +460,37 @@ export function useMatchSocket(matchId: string) {
         leaderboard: boardRes.leaderboard,
         chatMessages: chatRes.messages,
         inningsSummaries: matchRes.inningsSummaries,
+        usingCachedData: false,
+        cachedAt: null,
       });
 
       connect(startSeq);
     } catch (err) {
       if (unmountedRef.current || requestId !== loadIdRef.current) return;
+
+      // Never mask real 404/403 API errors with stale cache; only hydrate cache on offline/network errors.
+      const isNotFound = err instanceof ApiClientError && (err.status === 404 || err.status === 400);
+      if (!isNotFound) {
+        const cached = loadScorecardSnapshot(matchId);
+        if (cached) {
+          lastSeqRef.current = cached.lastSeq;
+          initialSeqRef.current = cached.lastSeq;
+          hasInitializedRef.current = true;
+          dispatch({
+            type: 'INIT',
+            match: cached.match,
+            balls: cached.balls,
+            leaderboard: cached.leaderboard,
+            chatMessages: [],
+            inningsSummaries: cached.inningsSummaries,
+            usingCachedData: true,
+            cachedAt: cached.savedAt,
+          });
+          setStatus('offline');
+          return;
+        }
+      }
+
       dispatch({
         type: 'LOAD_ERROR',
         message: err instanceof Error ? err.message : 'Unable to load match data.',
