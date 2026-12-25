@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { OVER_LEGAL_BALLS } from '../../src/shared/constants';
+import { OVER_LEGAL_BALLS, SUMMARY_TIMEOUT_MS } from '../../src/shared/constants';
 import { formatOvers, verifyNumbers } from '../../src/shared/domain';
 import type { InningsSummary } from '../../src/shared/types';
 import type { DbContext } from '../db';
@@ -139,7 +139,8 @@ export class SummaryService {
             system:
               'Rewrite these 3 cricket innings highlights into 3 punchy single-line bullet sentences separated by newlines. Keep every number identical to the source facts.',
             prompt: templates.join('\n'),
-            timeoutMs: 4000,
+            timeoutMs: SUMMARY_TIMEOUT_MS,
+            priority: 'background',
           });
           const lines = text
             .split('\n')

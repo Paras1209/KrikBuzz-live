@@ -61,20 +61,40 @@ function extractRetryDelayMs(err: unknown): number {
   return 15_000;
 }
 
-function logLlmError(model: string, kind: 'text' | 'json', err: unknown): void {
+function isTimeoutError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err);
+  const name = err instanceof Error ? err.name : '';
+  return (
+    msg.startsWith('LLM timeout') ||
+    /timeout|timed out|aborted/i.test(msg) ||
+    name === 'AbortError' ||
+    name === 'TimeoutError'
+  );
+}
+
+function logLlmError(
+  model: string,
+  kind: 'text' | 'json',
+  priority: 'interactive' | 'background',
+  err: unknown
+): void {
   const status = extractStatus(err);
   const msg = err instanceof Error ? err.message : String(err);
-  const isTimeout = msg.startsWith('LLM timeout');
-  console.warn(
-    JSON.stringify({
-      event: 'llm_error',
-      model,
-      kind,
-      status,
-      reason: isTimeout ? 'timeout' : status === 429 ? 'rate_limited' : 'upstream_error',
-      message: msg.slice(0, 180),
-    })
-  );
+  const isTimeout = isTimeoutError(err);
+  const payload = JSON.stringify({
+    event: priority === 'background' && (isTimeout || status === 429) ? 'llm_background_fallback' : 'llm_error',
+    model,
+    kind,
+    priority,
+    status,
+    reason: isTimeout ? 'timeout' : status === 429 ? 'rate_limited' : 'upstream_error',
+    message: msg.slice(0, 180),
+  });
+  if (priority === 'background' && (isTimeout || status === 429)) {
+    console.info(payload);
+  } else {
+    console.warn(payload);
+  }
 }
 
 export class GeminiLlmClient implements LlmClient {
@@ -135,16 +155,19 @@ export class GeminiLlmClient implements LlmClient {
     }
 
     const generationConfig = this.generationConfig();
-    const call = this.ai.interactions.create({
-      model: this.model,
-      input: args.prompt,
-      system_instruction: args.system,
-      ...(generationConfig ? { generation_config: generationConfig } : {}),
-      store: false,
-    });
+    const call = this.ai.interactions.create(
+      {
+        model: this.model,
+        input: args.prompt,
+        system_instruction: args.system,
+        ...(generationConfig ? { generation_config: generationConfig } : {}),
+        store: false,
+      },
+      { timeout_ms: args.timeoutMs }
+    );
 
     try {
-      const interaction = await withTimeout(call, args.timeoutMs);
+      const interaction = await withTimeout(call, args.timeoutMs + 250);
       const text = interaction.output_text?.trim();
       if (!text) {
         throw new Error('Empty LLM text output');
@@ -152,7 +175,7 @@ export class GeminiLlmClient implements LlmClient {
       return text;
     } catch (err) {
       this.recordError(priority, err);
-      logLlmError(this.model, 'text', err);
+      logLlmError(this.model, 'text', priority, err);
       throw err;
     }
   }
@@ -174,21 +197,24 @@ export class GeminiLlmClient implements LlmClient {
     }
 
     const generationConfig = this.generationConfig();
-    const call = this.ai.interactions.create({
-      model: this.model,
-      input: args.prompt,
-      system_instruction: args.system,
-      ...(generationConfig ? { generation_config: generationConfig } : {}),
-      response_format: {
-        type: 'text',
-        mime_type: 'application/json',
-        schema: args.jsonSchema,
+    const call = this.ai.interactions.create(
+      {
+        model: this.model,
+        input: args.prompt,
+        system_instruction: args.system,
+        ...(generationConfig ? { generation_config: generationConfig } : {}),
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: args.jsonSchema,
+        },
+        store: false,
       },
-      store: false,
-    });
+      { timeout_ms: args.timeoutMs }
+    );
 
     try {
-      const interaction = await withTimeout(call, args.timeoutMs);
+      const interaction = await withTimeout(call, args.timeoutMs + 250);
       const raw = interaction.output_text?.trim();
       if (!raw) {
         throw new Error('Empty LLM JSON output');
@@ -197,7 +223,7 @@ export class GeminiLlmClient implements LlmClient {
       return args.schema.parse(parsed);
     } catch (err) {
       this.recordError(priority, err);
-      logLlmError(this.model, 'json', err);
+      logLlmError(this.model, 'json', priority, err);
       throw err;
     }
   }
