@@ -2,7 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { OVER_LEGAL_BALLS, SIM_DEFAULT_OVERS, TEAM_A_PLAYERS } from '../src/shared/constants';
 import { isValidDelivery } from '../src/shared/domain';
+import { z } from 'zod';
 import { AskService, classifyQuestionRules, mentionsUnknownPlayer } from './ai/ask';
+import { ModerationService } from './ai/moderation';
+import {
+  FallbackLlmClient,
+  NvidiaNimClient,
+  parseSafetyGuardOutput,
+  stripCodeFences,
+  type DecisionGuardClient,
+  type SafetyGuardClient,
+} from './ai/nvidiaClient';
 import { BallService } from './ballService';
 import { loadConfig } from './config';
 import { initDatabase } from './db';
@@ -172,3 +182,273 @@ test('formatWicketNotification creates concise title, body, and unique tag', () 
   assert.equal(alert.body, 'Diya Kapoor strikes at 2.4 · Score 28/2 (2.4 ov)');
   assert.equal(alert.tag, 'wicket-demo-3-42');
 });
+
+test('stripCodeFences removes markdown json fences and preserves raw text', () => {
+  assert.equal(stripCodeFences('```json\n{"ok":true}\n```'), '{"ok":true}');
+  assert.equal(stripCodeFences('```\n{"ok":false}\n```'), '{"ok":false}');
+  assert.equal(stripCodeFences('  {"plain":1}  '), '{"plain":1}');
+});
+
+test('parseSafetyGuardOutput parses JSON and plain-text verdicts and rejects malformed output', () => {
+  assert.deepEqual(
+    parseSafetyGuardOutput('{"User Safety": "unsafe", "Safety Categories": "Harassment"}'),
+    { allowed: false, category: 'harassment' }
+  );
+  assert.deepEqual(parseSafetyGuardOutput('```json\n{"User Safety": "safe"}\n```'), {
+    allowed: true,
+    category: null,
+  });
+  assert.deepEqual(parseSafetyGuardOutput('{"allowed": false, "category": "hate"}'), {
+    allowed: false,
+    category: 'hate',
+  });
+  assert.deepEqual(parseSafetyGuardOutput('unsafe\nprofanity'), {
+    allowed: false,
+    category: 'profanity',
+  });
+  assert.deepEqual(parseSafetyGuardOutput('safe'), {
+    allowed: true,
+    category: null,
+  });
+  assert.throws(() => parseSafetyGuardOutput('maybe later'));
+});
+
+test('FallbackLlmClient skips disabled providers and fails over cleanly', async () => {
+  const calls: string[] = [];
+  const disabled: import('./ai/llmClient').LlmClient = {
+    isEnabled: () => false,
+    generateText: async () => {
+      calls.push('disabled');
+      return 'nope';
+    },
+    generateJson: async <T,>() => {
+      calls.push('disabled-json');
+      return {} as T;
+    },
+  };
+  const failingPrimary: import('./ai/llmClient').LlmClient = {
+    isEnabled: () => true,
+    generateText: async () => {
+      calls.push('primary-text');
+      throw new Error('429 rate limit');
+    },
+    generateJson: async () => {
+      calls.push('primary-json');
+      throw new Error('timeout');
+    },
+  };
+  const healthySecondary: import('./ai/llmClient').LlmClient = {
+    isEnabled: () => true,
+    generateText: async () => {
+      calls.push('secondary-text');
+      return 'Clean boundary drive!';
+    },
+    generateJson: async <T,>() => {
+      calls.push('secondary-json');
+      return { ok: true } as T;
+    },
+  };
+
+  const client = new FallbackLlmClient([
+    { name: 'disabled-model', client: disabled },
+    { name: 'primary-model', client: failingPrimary },
+    { name: 'secondary-model', client: healthySecondary },
+  ]);
+
+  assert.equal(client.isEnabled(), true);
+  assert.deepEqual(client.getActiveProviderNames(), ['primary-model', 'secondary-model']);
+
+  const text = await client.generateText({ system: 's', prompt: 'p', timeoutMs: 1000 });
+  assert.equal(text, 'Clean boundary drive!');
+
+  const json = await client.generateJson({
+    system: 's',
+    prompt: 'p',
+    timeoutMs: 1000,
+    schema: z.object({ ok: z.boolean() }),
+    jsonSchema: { type: 'object' },
+  });
+  assert.deepEqual(json, { ok: true });
+  assert.deepEqual(calls, ['primary-text', 'secondary-text', 'primary-json', 'secondary-json']);
+
+  const allFail = new FallbackLlmClient([{ name: 'bad', client: failingPrimary }]);
+  await assert.rejects(() => allFail.generateText({ system: 's', prompt: 'p', timeoutMs: 1000 }));
+});
+
+test('NvidiaNimClient strips fenced JSON responses and trips cooldown on HTTP 429', async () => {
+  const originalFetch = globalThis.fetch;
+  let fetchCount = 0;
+  try {
+    globalThis.fetch = (async () => {
+      fetchCount += 1;
+      if (fetchCount === 1) {
+        return new Response(
+          JSON.stringify({
+            choices: [{ message: { content: '```json\n{"allowed":true,"category":null}\n```' } }],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return new Response('Too Many Requests', { status: 429 });
+    }) as typeof fetch;
+
+    const client = new NvidiaNimClient({
+      apiKey: 'test-key-not-real',
+      model: 'nvidia/nemotron-3.5-lightning-30b-a3b',
+      disableThinking: true,
+      maxTokens: 128,
+    });
+
+    const parsed = await client.generateJson({
+      system: 'test',
+      prompt: 'test',
+      timeoutMs: 1000,
+      schema: z.object({ allowed: z.boolean(), category: z.string().nullable() }),
+      jsonSchema: { type: 'object' },
+    });
+    assert.deepEqual(parsed, { allowed: true, category: null });
+    assert.equal(client.isCoolingDown(), false);
+
+    // Second call receives 429 and trips cooldown
+    await assert.rejects(() =>
+      client.generateText({ system: 'test', prompt: 'test', timeoutMs: 1000 })
+    );
+    assert.equal(client.isCoolingDown(), true);
+    assert.equal(fetchCount, 2);
+
+    // Third call fails immediately without hitting fetch while cooling down
+    await assert.rejects(() =>
+      client.generateText({ system: 'test', prompt: 'test', timeoutMs: 1000 })
+    );
+    assert.equal(fetchCount, 2);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('ModerationService uses denylist first, prefers safetyGuard, falls back to llm, and fails open', async () => {
+  let guardCalls = 0;
+  let llmCalls = 0;
+
+  const blockingGuard: SafetyGuardClient = {
+    isEnabled: () => true,
+    moderate: async () => {
+      guardCalls += 1;
+      return { allowed: false, category: 'harassment' };
+    },
+  };
+  const fallbackLlm: import('./ai/llmClient').LlmClient = {
+    isEnabled: () => true,
+    generateText: async () => '',
+    generateJson: async <T,>() => {
+      llmCalls += 1;
+      return { allowed: false, category: 'llm_block' } as T;
+    },
+  };
+
+  const modWithGuard = new ModerationService(fallbackLlm, 1000, blockingGuard);
+
+  // Denylist blocks immediately with 0 remote calls
+  const fastBlock = await modWithGuard.check('you are an idiot');
+  assert.deepEqual(fastBlock, { allowed: false, category: 'abuse' });
+  assert.equal(guardCalls, 0);
+  assert.equal(llmCalls, 0);
+
+  // Specialized guard handles non-denylist text without calling general LLM
+  const guardBlock = await modWithGuard.check('subtle harassment message');
+  assert.deepEqual(guardBlock, { allowed: false, category: 'harassment' });
+  assert.equal(guardCalls, 1);
+  assert.equal(llmCalls, 0);
+
+  // When specialized guard fails, falls back to general LLM
+  const failingGuard: SafetyGuardClient = {
+    isEnabled: () => true,
+    moderate: async () => {
+      throw new Error('guard down');
+    },
+  };
+  const modFallback = new ModerationService(fallbackLlm, 1000, failingGuard);
+  const llmBlock = await modFallback.check('hello banter');
+  assert.deepEqual(llmBlock, { allowed: false, category: 'llm_block' });
+  assert.equal(llmCalls, 1);
+
+  // When both fail, fails open so chat stays live
+  const failingLlm: import('./ai/llmClient').LlmClient = {
+    isEnabled: () => true,
+    generateText: async () => '',
+    generateJson: async () => {
+      throw new Error('llm down');
+    },
+  };
+  const modFailOpen = new ModerationService(failingLlm, 1000, failingGuard);
+  const openResult = await modFailOpen.check('great match tonight');
+  assert.deepEqual(openResult, { allowed: true, category: null });
+});
+
+test('AskService uses decisionGuard to refuse unanswerable questions and falls through on guard error', async () => {
+  const cfg = { ...loadConfig(), dbPath: ':memory:' };
+  const dbCtx = initDatabase(cfg);
+  const pubsub = new InMemoryPubSub();
+  const ballService = new BallService(dbCtx, pubsub);
+  const predictionService = new PredictionService(dbCtx, ballService);
+  const rateLimiter = new InMemoryRateLimiter();
+
+  let llmCalls = 0;
+  const llm: import('./ai/llmClient').LlmClient = {
+    isEnabled: () => true,
+    generateText: async () => '',
+    generateJson: async <T,>() => {
+      llmCalls += 1;
+      return { intent: 'CURRENT_SCORE' } as T;
+    },
+  };
+
+  await ballService.appendBall('demo', {
+    batter: 'Aarav Mehta',
+    bowler: 'Diya Kapoor',
+    runsBat: 4,
+    extras: { type: null, runs: 0 },
+    wicket: null,
+  });
+
+  // Guard refuses ambiguous off-topic question before LLM is called
+  const refuseGuard: DecisionGuardClient = {
+    isEnabled: () => true,
+    isAnswerableFromMatchData: async () => false,
+  };
+  const askRefuse = new AskService(
+    dbCtx,
+    ballService,
+    predictionService,
+    rateLimiter,
+    llm,
+    5000,
+    refuseGuard
+  );
+  const refused = await askRefuse.answer('u-dg-1', 'demo', 'tell me a bedtime story');
+  assert.equal(refused.refused, true);
+  assert.equal(llmCalls, 0);
+
+  // Guard outage falls through cleanly to general LLM
+  const brokenGuard: DecisionGuardClient = {
+    isEnabled: () => true,
+    isAnswerableFromMatchData: async () => {
+      throw new Error('decision api down');
+    },
+  };
+  const askFallback = new AskService(
+    dbCtx,
+    ballService,
+    predictionService,
+    rateLimiter,
+    llm,
+    5000,
+    brokenGuard
+  );
+  const fellThrough = await askFallback.answer('u-dg-2', 'demo', 'give me the match status');
+  assert.equal(fellThrough.refused, false);
+  assert.equal(llmCalls, 1);
+
+  dbCtx.db.close();
+});
+

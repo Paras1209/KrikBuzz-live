@@ -1,5 +1,6 @@
 import { moderationResultSchema } from '../../src/shared/schemas';
 import type { LlmClient } from './llmClient';
+import type { SafetyGuardClient } from './nvidiaClient';
 
 // Local safety denylist used as pre-filter / fallback when LLM is unavailable (ADR-013).
 const ABUSIVE_PATTERNS: RegExp[] = [
@@ -20,7 +21,8 @@ function checkDenylist(text: string): { allowed: boolean; category: string | nul
 export class ModerationService {
   constructor(
     private readonly llm: LlmClient,
-    private readonly timeoutMs: number
+    private readonly timeoutMs: number,
+    private readonly safetyGuard?: SafetyGuardClient
   ) {}
 
   async check(text: string): Promise<{ allowed: boolean; category: string | null }> {
@@ -30,7 +32,19 @@ export class ModerationService {
       return fastBlock;
     }
 
+    // Specialized safety classifier (e.g., Nemotron Safety Guard) runs first when configured
+    if (this.safetyGuard?.isEnabled()) {
+      try {
+        return await this.safetyGuard.moderate(text, this.timeoutMs);
+      } catch {
+        // Fall through to general LLM moderation chain on outage/cooldown
+      }
+    }
+
     if (!this.llm.isEnabled()) {
+      if (this.safetyGuard?.isEnabled()) {
+        console.info(JSON.stringify({ event: 'moderation_degraded' }));
+      }
       return { allowed: true, category: null };
     }
 

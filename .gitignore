@@ -6,3 +6,10 @@ coverage/
 *.log
 .env*
 !.env.example
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+dev-dist/
+server.js
+.playwright-cli/
+

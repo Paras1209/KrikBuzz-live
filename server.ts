@@ -10,6 +10,12 @@ import { AskService } from './server/ai/ask';
 import { CommentaryService } from './server/ai/commentary';
 import { GeminiLlmClient } from './server/ai/llmClient';
 import { ModerationService } from './server/ai/moderation';
+import {
+  FallbackLlmClient,
+  NvidiaDecisionClient,
+  NvidiaNimClient,
+  NvidiaSafetyGuard,
+} from './server/ai/nvidiaClient';
 import { SummaryService } from './server/ai/summary';
 import { BallService } from './server/ballService';
 import { ChatService } from './server/chat';
@@ -28,19 +34,59 @@ async function bootstrap() {
   const dbCtx = initDatabase(config);
   const pubsub = new InMemoryPubSub();
   const rateLimiter = new InMemoryRateLimiter();
-  const llm = new GeminiLlmClient(config.geminiApiKey, config.geminiModel);
+  const geminiLlm = new GeminiLlmClient(config.geminiApiKey, config.geminiModel);
+  const nvidiaFast = new NvidiaNimClient({
+    apiKey: config.nvidiaApiKey,
+    model: config.nvidiaCommentaryModel,
+    disableThinking: true,
+    maxTokens: 200,
+  });
+  const nvidiaBolt = new NvidiaNimClient({
+    apiKey: config.nvidiaApiKey,
+    model: config.nvidiaCommentaryFallbackModel,
+    maxTokens: 200,
+  });
+  const nvidiaSuper = new NvidiaNimClient({
+    apiKey: config.nvidiaApiKey,
+    model: config.nvidiaSummaryModel,
+    disableThinking: true,
+    maxTokens: 320,
+  });
+  const nvidiaSafety = new NvidiaSafetyGuard(config.nvidiaApiKey, config.nvidiaSafetyModel);
+  const nvidiaDecision = new NvidiaDecisionClient(config.nvidiaApiKey, config.nvidiaDecisionModel);
+
+  const commentaryLlm = new FallbackLlmClient([
+    { name: config.nvidiaCommentaryModel, client: nvidiaFast },
+    { name: config.nvidiaCommentaryFallbackModel, client: nvidiaBolt },
+    { name: config.geminiModel, client: geminiLlm },
+  ]);
+  const summaryLlm = new FallbackLlmClient([
+    { name: config.nvidiaSummaryModel, client: nvidiaSuper },
+    { name: config.nvidiaCommentaryModel, client: nvidiaFast },
+    { name: config.geminiModel, client: geminiLlm },
+  ]);
+  const interactiveLlm = new FallbackLlmClient([
+    { name: config.nvidiaCommentaryModel, client: nvidiaFast },
+    { name: config.nvidiaCommentaryFallbackModel, client: nvidiaBolt },
+    { name: config.geminiModel, client: geminiLlm },
+  ]);
 
   const authService = new AuthService(dbCtx, config);
   const ballService = new BallService(dbCtx, pubsub);
   const predictionService = new PredictionService(dbCtx, ballService);
-  const moderationService = new ModerationService(llm, config.moderationTimeoutMs);
+  const moderationService = new ModerationService(
+    interactiveLlm,
+    config.moderationTimeoutMs,
+    nvidiaSafety
+  );
   const commentaryService = new CommentaryService(
-    llm,
+    commentaryLlm,
     ballService,
     pubsub,
-    config.commentaryTimeoutMs
+    config.commentaryTimeoutMs,
+    config.nvidiaApiKey ? 3_500 : 10_000
   );
-  const summaryService = new SummaryService(dbCtx, pubsub, llm);
+  const summaryService = new SummaryService(dbCtx, pubsub, summaryLlm);
   const chatService = new ChatService(
     dbCtx,
     ballService,
@@ -53,8 +99,9 @@ async function bootstrap() {
     ballService,
     predictionService,
     rateLimiter,
-    llm,
-    config.askTimeoutMs
+    interactiveLlm,
+    config.askTimeoutMs,
+    nvidiaDecision
   );
 
   ballService.setHooks({
@@ -213,8 +260,10 @@ async function bootstrap() {
         port: config.port,
         simEnabled: config.simEnabled,
         simIntervalMs: config.simBallIntervalMs,
-        llmEnabled: llm.isEnabled(),
-        llmModel: llm.getModel(),
+        llmEnabled: commentaryLlm.isEnabled(),
+        nvidiaEnabled: Boolean(config.nvidiaApiKey),
+        geminiEnabled: geminiLlm.isEnabled(),
+        activeProviders: commentaryLlm.getActiveProviderNames(),
       })
     );
   });

@@ -16,6 +16,7 @@ import { AppError } from '../errors';
 import type { PredictionService } from '../predictions';
 import type { RateLimiter } from '../rateLimiter';
 import type { LlmClient } from './llmClient';
+import type { DecisionGuardClient } from './nvidiaClient';
 
 const ALL_PLAYERS = [...TEAM_A_PLAYERS, ...TEAM_B_PLAYERS];
 const TEAM_NAMES = [TEAM_A_NAME, TEAM_B_NAME];
@@ -380,7 +381,8 @@ export class AskService {
     private readonly predictionService: PredictionService,
     private readonly rateLimiter: RateLimiter,
     private readonly llm: LlmClient,
-    private readonly timeoutMs: number
+    private readonly timeoutMs: number,
+    private readonly decisionGuard?: DecisionGuardClient
   ) {}
 
   async answer(
@@ -431,6 +433,20 @@ export class AskService {
     const ruled = classifyQuestionRules(question);
     if (ruled.intent !== 'UNSUPPORTED') {
       return ruled;
+    }
+
+    if (this.decisionGuard?.isEnabled()) {
+      try {
+        const answerable = await this.decisionGuard.isAnswerableFromMatchData(
+          question,
+          Math.min(2500, this.timeoutMs)
+        );
+        if (!answerable) {
+          return { intent: 'UNSUPPORTED' };
+        }
+      } catch {
+        // Fall through cleanly to the general LLM classifier on Decision API outage/cooldown
+      }
     }
 
     if (!this.llm.isEnabled()) {

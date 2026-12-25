@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test:unit": "tsx --test src/shared/domain.test.ts"
+    "test:unit": "tsx --test src/shared/domain.test.ts server/logic.test.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

@@ -21,6 +21,12 @@ export interface ServerConfig {
   corsOrigins: string[];
   geminiApiKey: string | null;
   geminiModel: string;
+  nvidiaApiKey: string | null;
+  nvidiaCommentaryModel: string;
+  nvidiaCommentaryFallbackModel: string;
+  nvidiaSummaryModel: string;
+  nvidiaSafetyModel: string;
+  nvidiaDecisionModel: string;
   commentaryTimeoutMs: number;
   moderationTimeoutMs: number;
   askTimeoutMs: number;
@@ -88,6 +94,17 @@ export function loadConfig(): ServerConfig {
   const adminPassword = process.env.ADMIN_PASSWORD || null;
   const geminiApiKey = process.env.GEMINI_API_KEY?.trim() || null;
   const geminiModel = process.env.GEMINI_MODEL?.trim() || 'gemini-3.5-flash-lite';
+  const nvidiaApiKey = process.env.NVIDIA_API_KEY?.trim() || null;
+  const nvidiaCommentaryModel =
+    process.env.NVIDIA_COMMENTARY_MODEL?.trim() || 'nvidia/nemotron-3.5-lightning-30b-a3b';
+  const nvidiaCommentaryFallbackModel =
+    process.env.NVIDIA_COMMENTARY_FALLBACK_MODEL?.trim() || 'nvidia/nemotron-3.5-bolt-e4b';
+  const nvidiaSummaryModel =
+    process.env.NVIDIA_SUMMARY_MODEL?.trim() || 'nvidia/nemotron-3.5-super-vl-120b-a12b';
+  const nvidiaSafetyModel =
+    process.env.NVIDIA_SAFETY_MODEL?.trim() || 'nvidia/llama-3.1-nemotron-safety-guard-8b-v3';
+  const nvidiaDecisionModel =
+    process.env.NVIDIA_DECISION_MODEL?.trim() || 'nvidia/nemotron-3.5-decision-8b';
 
   return {
     port,
@@ -99,6 +116,12 @@ export function loadConfig(): ServerConfig {
     corsOrigins,
     geminiApiKey,
     geminiModel,
+    nvidiaApiKey,
+    nvidiaCommentaryModel,
+    nvidiaCommentaryFallbackModel,
+    nvidiaSummaryModel,
+    nvidiaSafetyModel,
+    nvidiaDecisionModel,
     commentaryTimeoutMs: parseIntInRange(
       'COMMENTARY_TIMEOUT_MS',
       process.env.COMMENTARY_TIMEOUT_MS,
